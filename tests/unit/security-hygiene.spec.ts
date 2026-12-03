@@ -33,7 +33,8 @@ describe('browser data hygiene', () => {
     const sourceFiles = (await filesUnder('src')).filter((path) => /\.(ts|tsx)$/.test(path));
     const source = (await Promise.all(sourceFiles.map((path) => readFile(path, 'utf8')))).join('\n')
       .replace("localStorage.setItem('histae_theme', next)", '')
-      .replace('localStorage.setItem(localeStorageKey, locale)', '');
+      .replace('localStorage.setItem(localeStorageKey, locale)', '')
+      .replace('localStorage.setItem(forecastStorageKey, JSON.stringify(preferences))', '');
 
     expect(source).not.toMatch(/(?:localStorage|sessionStorage)\.setItem\s*\(/);
     expect(source).not.toMatch(/console\.(?:log|info|warn|error|debug)\s*\(/);

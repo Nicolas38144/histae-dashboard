@@ -6,8 +6,11 @@ import {
 import { useState } from 'react';
 import { MetricCard } from '../components/MetricCard';
 import { PageHeader } from '../components/PageHeader';
-import { forecastAssumptionGroups, readForecastDraft, type ForecastDraft } from '../features/forecast/assumptions';
-import { calculateForecast, conversionScenarios, defaultForecastInputs, type ForecastInputs } from '../features/forecast/model';
+import { forecastAssumptionGroups, readForecastDraft } from '../features/forecast/assumptions';
+import { calculateForecast, conversionScenarios, defaultForecastInputs, type ForecastField, type ForecastInputs } from '../features/forecast/model';
+import {
+  defaultForecastPreferences, readForecastPreferences, saveForecastPreferences, type ForecastPreferences,
+} from '../features/forecast/preferences';
 import type { MessageKey } from '../i18n/catalogs';
 import { t } from '../i18n/core';
 import { useLocale } from '../i18n/useLocale';
@@ -23,19 +26,22 @@ const scenarioSubscriberColumn = { display: { xs: 'none', sm: 'table-cell' } } a
 
 export default function Forecast() {
   useLocale();
-  const [draft, setDraft] = useState<ForecastDraft>({});
-  const [appleProgram, setAppleProgram] = useState(true);
+  const [preferences, setPreferences] = useState(readForecastPreferences);
+  const { draft, appleProgram } = preferences;
   const { inputs, errors, invalidSignupOrder } = readForecastDraft(draft);
   const forecast = errors.size || invalidSignupOrder ? null : calculateForecast(inputs, appleProgram);
 
-  const reset = () => {
-    setDraft({});
-    setAppleProgram(true);
+  const updatePreferences = (next: ForecastPreferences) => {
+    setPreferences(next);
+    saveForecastPreferences(next);
+  };
+  const updateDraft = (field: ForecastField, value: string) => {
+    updatePreferences({ ...preferences, draft: { ...draft, [field]: value } });
   };
 
   return <Stack spacing={2.5}>
     <PageHeader title={t('forecast.title')} description={t('forecast.description')}
-      actions={<Button variant="outlined" onClick={reset}>{t('forecast.reset')}</Button>} />
+      actions={<Button variant="outlined" onClick={() => updatePreferences(defaultForecastPreferences)}>{t('forecast.reset')}</Button>} />
 
     {forecast && <Box sx={{
       display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(4, minmax(0, 1fr))' }, gap: { xs: 1.5, sm: 2 },
@@ -70,7 +76,7 @@ export default function Forecast() {
             </AccordionSummary>
             <AccordionDetails sx={{ px: 2.5, pb: 2.5 }}>
               {title === 'forecast.commissions' && <FormControlLabel sx={{ mb: 1.5 }}
-                control={<Switch checked={appleProgram} onChange={(event) => setAppleProgram(event.target.checked)} />}
+                control={<Switch checked={appleProgram} onChange={(event) => updatePreferences({ ...preferences, appleProgram: event.target.checked })} />}
                 label={t('forecast.appleProgram')} />}
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 1fr)', xl: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
                 {fields.map(({ field, label, unit, integer }) => (
@@ -78,10 +84,7 @@ export default function Forecast() {
                     value={draft[field] ?? defaultForecastInputs[field]}
                     error={errors.has(field)}
                     helperText={errors.has(field) ? t('forecast.invalidValue') : undefined}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setDraft((current) => ({ ...current, [field]: value }));
-                    }}
+                    onChange={(event) => updateDraft(field, event.target.value)}
                     slotProps={{
                       htmlInput: { inputMode: integer ? 'numeric' : 'decimal' },
                       input: { endAdornment: unit && <InputAdornment position="end">{unit}</InputAdornment> },
@@ -93,7 +96,7 @@ export default function Forecast() {
         ))}
       </Paper>
       {forecast && <ForecastResults inputs={inputs} appleProgram={appleProgram} forecast={forecast}
-        onApply={(conversion) => setDraft((current) => ({ ...current, premiumConversion: String(conversion) }))} />}
+        onApply={(conversion) => updateDraft('premiumConversion', String(conversion))} />}
     </Box>
   </Stack>;
 }

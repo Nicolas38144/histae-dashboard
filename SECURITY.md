@@ -65,7 +65,8 @@ l’ouverture dans le dashboard. L’API revérifie la règle à chaque page, av
 ou d’inscrire les deux consultations dans l’audit. Un match absent ou non signalé retourne `404`.
 Les champs d’autorisation ne sont pas ajoutés aux réponses mobiles.
 
-Seules les préférences `histae_theme` et `histae_locale` sont persistées dans le navigateur. Le nettoyage des
+Le navigateur conserve les préférences `histae_theme` et `histae_locale`, ainsi que les hypothèses numériques
+de prévision et l’état du programme Apple dans `histae_forecast`. Le nettoyage des
 anciens jetons tolère un refus d’accès au stockage navigateur. Le cache de prénoms en mémoire est vidé
 au chargement d’une nouvelle session et lors de son invalidation. Une vérification antérieure ne peut pas
 réactiver une session invalidée dans la même séquence de réponses. Les tests empêchent la réintroduction d’un token dans

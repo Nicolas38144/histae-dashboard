@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { calculateForecast, defaultForecastInputs } from '../../src/features/forecast/model';
 import { readForecastDraft } from '../../src/features/forecast/assumptions';
+import { readForecastPreferences, saveForecastPreferences } from '../../src/features/forecast/preferences';
 import Forecast from '../../src/pages/Forecast';
 import { renderDashboard } from '../helpers/render';
 
@@ -67,4 +68,46 @@ it('recalculates when applying a scenario, flags invalid input and restores defa
   await user.click(screen.getByRole('button', { name: 'Réinitialiser les hypothèses' }));
   expect(input).toHaveValue('6');
   expect(screen.getByRole('table', { name: 'Résultats cumulés' })).toBeVisible();
+});
+
+it('restores edited assumptions and the Apple setting on return and clears them on reset', async () => {
+  const user = userEvent.setup();
+  const { unmount } = renderDashboard(<Forecast />);
+  const monthlyPrice = () => screen.getByRole('textbox', { name: 'Prix mensuel' });
+  const conversion = () => screen.getByRole('textbox', { name: 'Conversion Premium' });
+  const storeCommissions = () => screen.getByRole('button', { name: 'Commissions des stores' });
+  const appleProgram = () => screen.findByRole('switch', { name: 'Programme Apple Small Business actif' });
+
+  await user.click(screen.getByRole('button', { name: 'Appliquer le scénario Central' }));
+  await user.clear(monthlyPrice());
+  await user.type(monthlyPrice(), '5,50');
+  await user.click(storeCommissions());
+  await user.click(await appleProgram());
+  unmount();
+
+  renderDashboard(<Forecast />);
+  expect(conversion()).toHaveValue('3');
+  expect(monthlyPrice()).toHaveValue('5,50');
+  await user.click(storeCommissions());
+  expect(await appleProgram()).not.toBeChecked();
+
+  await user.click(screen.getByRole('button', { name: 'Réinitialiser les hypothèses' }));
+  expect(conversion()).toHaveValue('6');
+  expect(monthlyPrice()).toHaveValue(String(defaultForecastInputs.monthlyPrice));
+  expect(await appleProgram()).toBeChecked();
+  expect(localStorage.getItem('histae_forecast')).toBeNull();
+});
+
+it('keeps only numeric forecast drafts and falls back when browser storage is malformed', () => {
+  const draft = { monthlyPrice: '5,50', yearlyPrice: 'pasted text', unrelated: '100' };
+  const expected = { draft: { monthlyPrice: '5,50' }, appleProgram: false };
+
+  saveForecastPreferences({ draft, appleProgram: false });
+  expect(localStorage.getItem('histae_forecast')).toBe(JSON.stringify(expected));
+
+  localStorage.setItem('histae_forecast', JSON.stringify({ draft, appleProgram: false }));
+  expect(readForecastPreferences()).toEqual(expected);
+
+  localStorage.setItem('histae_forecast', '{');
+  expect(readForecastPreferences()).toEqual({ draft: {}, appleProgram: true });
 });
