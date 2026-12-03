@@ -1,5 +1,4 @@
-import type { ForecastDraft } from './assumptions';
-import { defaultForecastInputs, type ForecastField } from './model';
+import { forecastAssumptions, type ForecastDraft } from './assumptions';
 
 const forecastStorageKey = 'histae_forecast';
 
@@ -15,7 +14,7 @@ function numericDraft(value: unknown): ForecastDraft {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return draft;
 
   const stored = value as Record<string, unknown>;
-  for (const field of Object.keys(defaultForecastInputs) as ForecastField[]) {
+  for (const { field } of forecastAssumptions) {
     const raw = stored[field];
     if (typeof raw !== 'string') continue;
 

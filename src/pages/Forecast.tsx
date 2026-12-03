@@ -7,7 +7,9 @@ import { useState } from 'react';
 import { MetricCard } from '../components/MetricCard';
 import { PageHeader } from '../components/PageHeader';
 import { forecastAssumptionGroups, readForecastDraft } from '../features/forecast/assumptions';
-import { calculateForecast, conversionScenarios, defaultForecastInputs, type ForecastField, type ForecastInputs } from '../features/forecast/model';
+import {
+  calculateForecast, conversionScenarios, defaultForecastInputs, type ForecastField, type ForecastInputs,
+} from '../features/forecast/model';
 import {
   defaultForecastPreferences, readForecastPreferences, saveForecastPreferences, type ForecastPreferences,
 } from '../features/forecast/preferences';
@@ -120,12 +122,17 @@ function ForecastResults({ inputs, appleProgram, forecast, onApply }: {
     { label: 'forecast.hosting', value: annual.hosting },
     { label: 'forecast.costs', value: annual.costs, total: true },
   ];
-  const scenarios = conversionScenarios.map(({ label, conversion }) => ({
-    label,
-    conversion,
-    ...calculateForecast({ ...inputs, premiumConversion: conversion }, appleProgram),
-  }));
-  const maxScenarioResult = Math.max(1, Math.abs(annual.result), ...scenarios.map((scenario) => Math.abs(scenario.annual.result)));
+  const scenarioOptions = [
+    { label: 'forecast.current' as const, conversion: inputs.premiumConversion },
+    ...conversionScenarios,
+  ];
+  const scenarios = scenarioOptions.map(({ label, conversion }) => {
+    const projection = conversion === inputs.premiumConversion
+      ? forecast
+      : calculateForecast({ ...inputs, premiumConversion: conversion }, appleProgram);
+    return { label, conversion, premiumUsers: projection.premiumUsers, result: projection.annual.result };
+  });
+  const maxScenarioResult = Math.max(1, ...scenarios.map(({ result }) => Math.abs(result)));
 
   return <Stack spacing={2.5} sx={{ minWidth: 0 }}>
     <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
@@ -139,7 +146,7 @@ function ForecastResults({ inputs, appleProgram, forecast, onApply }: {
             <TableCell align="right">{t('forecast.result')}</TableCell>
           </TableRow></TableHead>
           <TableBody>{periods.map((period) => <TableRow key={period.months}
-            sx={{ bgcolor: period.months === 12 ? 'action.selected' : undefined }}>
+            sx={{ bgcolor: period.months === annual.months ? 'action.selected' : undefined }}>
             <TableCell component="th" scope="row">{t('forecast.months', { count: period.months })}</TableCell>
             <TableCell align="right" sx={numberStyle}>{money(period.revenue)}</TableCell>
             <TableCell align="right" sx={numberStyle}>{money(period.costs)}</TableCell>
@@ -163,9 +170,9 @@ function ForecastResults({ inputs, appleProgram, forecast, onApply }: {
             <TableCell align="right">{t('forecast.annualResult')}</TableCell>
             <TableCell align="right">{t('common.action')}</TableCell>
           </TableRow></TableHead>
-          <TableBody>{[{ label: 'forecast.current' as const, conversion: inputs.premiumConversion, ...forecast }, ...scenarios].map((scenario) => {
+          <TableBody>{scenarios.map((scenario) => {
             const current = scenario.label === 'forecast.current';
-            const result = scenario.annual.result;
+            const { result } = scenario;
             return <TableRow key={scenario.label} sx={{ bgcolor: current ? 'action.selected' : undefined }}>
               <TableCell component="th" scope="row">{t(scenario.label)}</TableCell>
               <TableCell align="right" sx={numberStyle}>{formatNumber(scenario.conversion / 100, { style: 'percent', maximumFractionDigits: 2 })}</TableCell>

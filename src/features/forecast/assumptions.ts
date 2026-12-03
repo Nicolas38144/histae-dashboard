@@ -67,23 +67,24 @@ export const forecastAssumptionGroups: Array<{ title: MessageKey; fields: Assump
   },
 ];
 
+export const forecastAssumptions = forecastAssumptionGroups.flatMap(({ fields }) => fields);
+
 export type ForecastDraft = Partial<Record<ForecastField, string>>;
 
 export function readForecastDraft(draft: ForecastDraft) {
   const inputs = { ...defaultForecastInputs };
   const errors = new Set<ForecastField>();
 
-  for (const { fields } of forecastAssumptionGroups) {
-    for (const { field, min = 0, max = Number.MAX_SAFE_INTEGER, integer } of fields) {
-      const raw = draft[field]?.trim();
-      if (raw === undefined) continue;
-      const number = Number(raw.replace(',', '.'));
-      if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw) || number < min || number > max
-        || (integer && !Number.isInteger(number))) {
-        errors.add(field);
-      } else {
-        inputs[field] = number;
-      }
+  for (const { field, min = 0, max = Number.MAX_SAFE_INTEGER, integer } of forecastAssumptions) {
+    const raw = draft[field]?.trim();
+    if (raw === undefined) continue;
+
+    const number = Number(raw.replace(',', '.'));
+    if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw) || number < min || number > max
+      || (integer && !Number.isInteger(number))) {
+      errors.add(field);
+    } else {
+      inputs[field] = number;
     }
   }
 

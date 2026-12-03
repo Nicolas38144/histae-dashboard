@@ -1,6 +1,3 @@
-export const forecastHorizons = [1, 3, 6, 12] as const;
-export type ForecastHorizon = typeof forecastHorizons[number];
-
 export const defaultForecastInputs = {
   activeUsers: 1_000,
   premiumConversion: 6,
@@ -50,18 +47,12 @@ export function calculateForecast(inputs: ForecastInputs, appleProgram: boolean)
     * inputs.activeDaysPerWeek * inputs.nativeFillRate / 100 * inputs.weeksPerYear;
   const rewardedImpressions = freeUsers * inputs.rewardedAdsPerWeek * inputs.rewardedUsage / 100 * inputs.weeksPerYear;
   const yearlySignups = Math.round(inputs.activeUsers * inputs.signupRate / 100);
-  const signupProgress: Record<ForecastHorizon, number> = {
-    1: inputs.signupsAtMonth1,
-    3: inputs.signupsAtMonth3,
-    6: inputs.signupsAtMonth6,
-    12: 100,
-  };
   const appleReducedRate = inputs.appleReducedCommission / 100;
   const appleNetRoom = Math.max(0, inputs.appleThresholdUsd * inputs.eurPerUsd - inputs.priorAppleNet);
   // The Apple threshold is in net proceeds, so convert the remaining room to gross sales.
   const appleReducedGrossLimit = appleProgram ? appleNetRoom / Math.max(0.000001, 1 - appleReducedRate) : 0;
 
-  const periods = forecastHorizons.map((months) => {
+  const calculatePeriod = (months: number, signupProgress: number) => {
     const fraction = months / 12;
     const monthlySales = monthlyPremium * inputs.monthlyPrice * months;
     const yearlySales = yearlyPremium * inputs.yearlyPrice * fraction;
@@ -73,7 +64,7 @@ export function calculateForecast(inputs: ForecastInputs, appleProgram: boolean)
     const appleFees = appleReducedSales * appleReducedRate
       + (appleSales - appleReducedSales) * inputs.appleStandardCommission / 100;
     const googleFees = (premiumSales - appleSales) * inputs.googleCommission / 100;
-    const sms = yearlySignups * signupProgress[months] / 100 * inputs.smsPerSignup;
+    const sms = yearlySignups * signupProgress / 100 * inputs.smsPerSignup;
     const hosting = inputs.hostingPerMonth * months;
     const revenue = premiumSales + nativeAdSales + rewardedAdSales;
     const costs = appleFees + googleFees + sms + hosting;
@@ -81,7 +72,15 @@ export function calculateForecast(inputs: ForecastInputs, appleProgram: boolean)
       months, monthlySales, yearlySales, nativeAdSales, rewardedAdSales, appleFees, googleFees,
       sms, hosting, revenue, costs, result: revenue - costs,
     };
-  });
+  };
 
-  return { premiumUsers, freeUsers, nativeImpressions, rewardedImpressions, periods, annual: periods[3] };
+  const annual = calculatePeriod(12, 100);
+  const periods = [
+    calculatePeriod(1, inputs.signupsAtMonth1),
+    calculatePeriod(3, inputs.signupsAtMonth3),
+    calculatePeriod(6, inputs.signupsAtMonth6),
+    annual,
+  ];
+
+  return { premiumUsers, freeUsers, nativeImpressions, rewardedImpressions, periods, annual };
 }
