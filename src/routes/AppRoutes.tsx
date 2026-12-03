@@ -13,6 +13,7 @@ const Plans = lazy(() => import('../pages/Plans'));
 const PhotoReconciliation = lazy(() => import('../pages/PhotoReconciliation'));
 const OutboxDeadLetters = lazy(() => import('../pages/OutboxDeadLetters'));
 const ContentModeration = lazy(() => import('../pages/ContentModeration'));
+const Forecast = lazy(() => import('../pages/Forecast'));
 const ProfileQuestions = lazy(() => import('../pages/ProfileQuestions'));
 const PrivacyRequests = lazy(() => import('../pages/PrivacyRequests'));
 const Reports = lazy(() => import('../pages/Reports'));
@@ -63,6 +64,7 @@ export default function AppRoutes({ mode, toggleMode }: { mode: 'light' | 'dark'
               <Route path="/audit-logs" element={<AuditLogs />} />
               <Route path="/security" element={<Security />} />
               <Route path="/store-billing" element={<StoreBilling />} />
+              <Route path="/forecast" element={<Forecast />} />
               <Route path="/sms-safety" element={<SmsSafety />} />
               <Route path="/monitoring" element={<Monitoring />} />
             </Route>

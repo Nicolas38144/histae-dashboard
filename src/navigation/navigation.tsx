@@ -2,7 +2,7 @@ import {
   AssessmentOutlined, GavelOutlined, GroupsOutlined, LocalOfferOutlined,
   PolicyOutlined, PriceChangeOutlined, QuestionAnswerOutlined, SecurityOutlined,
   SmsOutlined, SyncProblemOutlined, FactCheckOutlined, AdminPanelSettingsOutlined,
-  MarkunreadMailboxOutlined, MonitorHeartOutlined, SupportAgentOutlined,
+  MarkunreadMailboxOutlined, MonitorHeartOutlined, ShowChartOutlined, SupportAgentOutlined,
 } from '@mui/icons-material';
 import { t } from '../i18n/core';
 import type { AdminSession } from '../api/types';
@@ -27,6 +27,7 @@ export function navigationGroups(role: AdminSession['role'], search: string) {
     { id: 'payments', label: t('workspace.payments'), entries: [
       { path: '/plans', label: t('common.plans'), icon: <PriceChangeOutlined /> },
       { path: '/store-billing', label: t('storeBilling.title'), icon: <PriceChangeOutlined /> },
+      { path: '/forecast', label: t('forecast.title'), icon: <ShowChartOutlined /> },
     ] },
     { id: 'operations', label: t('workspace.operations'), entries: [
       { path: '/photo-reconciliation', label: t('photoMaintenance.title'), icon: <SyncProblemOutlined /> },

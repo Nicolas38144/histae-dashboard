@@ -13,9 +13,9 @@ import { server } from '../mocks/server';
 const apiUrl = 'http://localhost/api';
 
 describe('native store payments', () => {
-  it.each(['admin', 'superadmin'] as const)('keeps only plans and store billing in the payment navigation for %s', (role) => {
+  it.each(['admin', 'superadmin'] as const)('lists plans, native store billing and forecasts in the payment navigation for %s', (role) => {
     expect(navigationGroups(role, '').find((group) => group.id === 'payments')?.entries.map((entry) => entry.path))
-      .toEqual(['/plans', '/store-billing']);
+      .toEqual(['/plans', '/store-billing', '/forecast']);
   });
 
   it('loads the overview without invoice metrics and links to imported store reports', async () => {
