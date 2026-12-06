@@ -1,142 +1,88 @@
 # Sécurité du dashboard Histae
 
-## Modèle de confiance
+L’API constitue la frontière d’autorisation. Le menu, les protections de route et les boutons conditionnels du
+dashboard guident l’utilisation. Sur les routes administratives protégées, l’API contrôle l’identité, le rôle
+et les droits sur la ressource. Le tunnel et les restrictions réseau complètent ces contrôles.
 
-Le dashboard manipule des fonctions administratives et doit être moins exposé que l’application publique. L’API
-reste l’autorité : les extracteurs de session Rust, les DTO, les transactions et l’audit serveur doivent refuser une action même
-si le navigateur est compromis ou modifié.
+## Clés d’accès et session
 
-Une restriction réseau, un tunnel ou Cloudflare réduit l’exposition, mais ne remplace jamais l’authentification et
-l’autorisation applicatives.
+La connexion utilise des clés d’accès WebAuthn découvrables avec vérification de l’utilisateur. L’origine
+ouverte doit correspondre exactement à `ADMIN_WEBAUTHN_ORIGIN` dans l’API, et son hôte à `ADMIN_WEBAUTHN_RP_ID`.
+L’interface propose la connexion et l’enrôlement par jeton temporaire.
 
-## Authentification et session
+La connexion et l’enrôlement se font chacun en deux requêtes POST sous `/api/admin/auth/`. La route `options`
+fournit `challenge_id` et les options WebAuthn. La route `verify` reçoit ce même identifiant et la réponse du
+navigateur. L’enrôlement transmet aussi le jeton et le nom de la clé. Après vérification, l’API fournit
+l’identité administrative à l’interface et pose son cookie de session `HttpOnly; SameSite=Strict`. Pour une
+origine HTTPS, le cookie est `__Host-histae_admin_session`, avec `Secure`, `Path=/` et sans attribut `Domain`.
+En HTTP local, il s’appelle `histae_admin_session`. Le secret de session reste inaccessible à JavaScript.
 
-- WebAuthn natif avec credential découvrable et vérification utilisateur obligatoire ;
-- origine et RP ID exacts, sans mot de passe de secours ni SSO ;
-- session opaque hashée côté API et cookie `HttpOnly; SameSite=Strict` ;
-- cookie `Secure` préfixé `__Host-` dès que l’origine WebAuthn est en HTTPS, y compris en dev ;
-- relecture serveur du rôle, du bannissement, des expirations et de la passkey active ;
-- vérification exacte de `Origin` pour les mutations ;
-- authentification récente pour la gestion des passkeys et les opérations sensibles ;
-- bootstrap initial hors bande, court, hashé et à usage unique.
+L’API vérifie l’origine des mutations et peut demander une authentification récente. La fenêtre côté API est
+réglable par `ADMIN_RECENT_AUTH_TTL` et vaut 10 minutes par défaut. Dans ce cas, se déconnecter et se
+reconnecter avec une clé d’accès avant de reprendre l’action. Les durées d’inactivité et de validité absolue du
+cookie côté API sont distinctes du verrou local.
 
-Le JavaScript ne doit jamais recevoir ni stocker le secret de session. Une XSS pourrait néanmoins agir avec une
-session ouverte : CSP, dépendances maîtrisées, sessions courtes et validation serveur restent indispensables.
+Le dashboard vérifie la session avec `GET /api/admin/auth/session` au chargement, toutes les 60 secondes lorsque
+l’onglet est visible, ainsi qu’au focus et à la restauration de page. Il masque les écrans privés et vide le
+cache de prénoms lorsque l’onglet passe en arrière-plan, puis relit la session au retour. Un échec de
+vérification, y compris réseau, ferme l’accès local. Les réponses devenues obsolètes ne peuvent pas le rétablir.
+Après 15 minutes sans interaction, l’interface revient à la connexion. Un rechargement complet réinitialise ce
+verrou local et l’API décide alors si le cookie est encore valide. Les formulaires dont le brouillon est
+uniquement en mémoire sont perdus au démontage de l’écran.
 
-La console revalide la session toutes les 60 secondes et au retour sur l’onglet, au focus et à la restauration
-d’une page. Elle retire les écrans privés et vide le cache de prénoms en arrière-plan ; les données sont relues
-après confirmation serveur. Les formulaires non enregistrés sont donc perdus lors de ce verrouillage.
-Une vérification échouée, y compris une panne réseau, ferme l’affichage. Les réponses antérieures et les
-requêtes annulées ne peuvent pas le réactiver. Après 15 minutes sans interaction, la console revient à la connexion.
-Le verrou local reste en mémoire jusqu’à une nouvelle authentification WebAuthn ; il ne constitue pas une
-révocation du cookie serveur et ne survit pas au rechargement complet du document.
+Lors d’une déconnexion, les données privées disparaissent avant la réponse de `POST /api/admin/auth/logout`. En
+cas d’échec, l’écran affiche un avertissement et permet de refaire la déconnexion. Tant que l’API n’a pas
+confirmé la révocation, le cookie peut encore fonctionner.
 
-Une déconnexion demandée retire immédiatement l’affichage, avant la réponse API. La connexion reste désactivée
-pendant la requête de révocation. Si celle-ci échoue, l’écran de connexion affiche un avertissement persistant
-et permet de réessayer ; le cookie `HttpOnly` peut encore être valide et doit être révoqué par l’API.
-Le délai de détection d’une révocation distante reste borné par la relecture périodique lorsque le navigateur
-exécute ses timers ; les timers peuvent être suspendus en arrière-plan ou pendant la veille.
+## Enrôlement et récupération
 
-## Minimisation des données
+Le compte doit déjà être actif, non banni et avoir le rôle `admin` ou `superadmin`. L’opérateur autorisé à
+accéder au serveur émet le jeton avec le binaire `admin-bootstrap` dans le service API. Depuis le dossier de la
+pile API, reprendre le fichier d’environnement et les fichiers Compose du service démarré. Pour la pile de
+développement locale, définir `ADMIN_USER_ID` dans le terminal avec l’UUID du compte concerné puis exécuter la
+commande suivante.
 
-La rectification du prénom, de la date de naissance et du sexe exige une authentification récente
-et un motif de 3–500 caractères pour chaque rôle. L’API contrôle la majorité, le consentement sensible
-courant et les droits sur le compte cible, puis audite la correction. Le dashboard n’enregistre pas
-automatiquement les propositions contenues dans le texte utilisateur. La correction du profil et la
-résolution de la demande RGPD restent distinctes ; une correction refusée conserve le formulaire ouvert.
-
-Ne jamais exposer au dashboard :
-
-- téléphone, empreinte ou valeur chiffrée ;
-- latitude et longitude précises ;
-- clé objet, URL photo durable ou image dans une collection administrative ;
-- reçus d’achat bruts, secrets de validation ou moyens de paiement des stores ;
-- token/hash de session, clé publique complète ou secret WebAuthn.
-
-Les consultations de profils, matchs, conversations et contenus sont auditées par l’API. Le motif est
-obligatoire pour un admin et facultatif pour le superadmin, avec un libellé serveur par défaut. La liste de
-modération reste sans contenu ; les photos signées de courte durée sont accessibles uniquement dans les détails autorisés et audités.
-Les décisions utilisent une version optimiste et les mêmes règles de motif selon le rôle.
-
-La lecture administrative des messages exige un signalement conservé lié au match exact et à ses
-deux participants, sans exception superadmin. Un signalement de profil ou concernant un autre match
-ne suffit pas. La liste administrative expose `can_view_messages` ; absent ou faux, il interdit
-l’ouverture dans le dashboard. L’API revérifie la règle à chaque page, avant de lire les messages
-ou d’inscrire les deux consultations dans l’audit. Un match absent ou non signalé retourne `404`.
-Les champs d’autorisation ne sont pas ajoutés aux réponses mobiles.
-
-Le navigateur conserve les préférences `histae_theme` et `histae_locale`, ainsi que les hypothèses numériques
-de prévision et l’état du programme Apple dans `histae_forecast`. Le nettoyage des
-anciens jetons tolère un refus d’accès au stockage navigateur. Le cache de prénoms en mémoire est vidé
-au chargement d’une nouvelle session et lors de son invalidation. Une vérification antérieure ne peut pas
-réactiver une session invalidée dans la même séquence de réponses. Les tests empêchent la réintroduction d’un token dans
-`localStorage` ou `sessionStorage` et l’usage de `console.*` dans les sources applicatives.
-
-Les exports du journal d’accès sont limités à 5 000 entrées, 5 Mio de CSV UTF-8 (échappement compris),
-100 pages et 60 secondes. Une limite atteinte refuse l’export complet, sans fichier partiel. Le téléchargement
-est annulé lors d’une sortie de l’écran, d’un verrouillage ou sur demande. Les protections contre les formules
-CSV sont conservées. Le contrat actuel ne permet pas de filtrer ces journaux par période : les historiques
-plus volumineux nécessitent un export serveur autorisé, audité et borné avant d’ajouter cette fonction à l’interface.
-
-## En-têtes de production
-
-Le serveur qui distribue le build doit envoyer au minimum :
-
-```text
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-Cache-Control: no-store
-Permissions-Policy: camera=(), microphone=(), geolocation=()
-Referrer-Policy: no-referrer
-Strict-Transport-Security: max-age=31536000; includeSubDomains
-X-Content-Type-Options: nosniff
-X-Frame-Options: DENY
+```bash
+docker compose --env-file .env -f compose.yaml -f compose.dev.yaml \
+  exec -T api /app/bin/admin-bootstrap "$ADMIN_USER_ID"
 ```
 
-Le dashboard et `/api` doivent partager la même origine HTTPS. Les routes SPA retournent `index.html`, mais aucun
-fichier inconnu, source map ou fichier d’environnement ne doit être publié. Les erreurs et redirections doivent
-également recevoir les en-têtes applicables.
+Pour la pile de production décrite dans le [guide de déploiement](docs/deploiement.md), utiliser les fichiers
+`compose.yaml`, `compose.production.yaml` et `compose.production-observability.yaml`. Le binaire écrit le jeton
+une seule fois dans la sortie de la commande. Le transmettre par un canal privé à l’administrateur concerné, qui
+le saisit dans **Enregistrer la première passkey** sur l’origine cible. Le jeton est à usage unique et expire
+après 15 minutes par défaut. Émettre un nouveau jeton invalide ceux précédemment émis pour ce compte.
 
-Seuls les fichiers JS/CSS versionnés par Vite sous `/assets/` font exception : leurs réponses GET/HEAD
-200, 206 et 304 reçoivent `Cache-Control: public, max-age=31536000, immutable`. Le nom change avec le
-contenu, ce qui invalide leur cache au prochain déploiement. Les pages HTML, données API et erreurs restent
-en `no-store`. Les directives de cache CDN provenant de l’API sont supprimées.
+L’écran **Sécurité** permet de nommer, ajouter et révoquer ses propres clés, de consulter l’historique de
+sécurité et de révoquer ses sessions. Il est utile d’enregistrer une seconde clé sur un support distinct et de
+vérifier qu’elle permet de se reconnecter. L’API refuse la révocation de la dernière clé active. En cas de
+perte, utiliser la clé de secours si elle est accessible. À défaut, l’opérateur habilité peut réémettre un jeton
+d’enrôlement après vérification de l’identité. Le jeton ajoute une clé et ouvre une session. Révoquer ensuite la
+clé perdue ou compromise et les sessions concernées depuis **Sécurité**.
 
-Le cache de prénoms reste en mémoire uniquement, avec un maximum de 1 000 entrées, une expiration de
-5 minutes (30 secondes pour un prénom absent) et une éviction des entrées les moins récemment utilisées.
-Il est toujours vidé lorsque la session est masquée, verrouillée ou démontée.
+## Données sensibles
 
-En développement, le navigateur reste sur `http://localhost:5173`; seul Vite contacte
-`http://localhost:8080` pour l’API. Le navigateur peut aussi charger une URL photo signée depuis
-`http://storage.histae.localhost:8333` (ou l’ancien endpoint loopback `127.0.0.1:8333`), tous deux explicitement
-bornés par la CSP Vite. Ces exceptions HTTP locales ne doivent pas être reproduites en production.
+Les listes montrent les informations nécessaires au tri. Réserver les photos aux détails autorisés, qui
+utilisent des URL signées de courte durée. Écarter des réponses les coordonnées précises, les clés d’objets,
+les reçus d’achat bruts et les secrets de validation. Les lectures sensibles et les décisions sont auditées
+côté API.
+Les règles de motif et de visibilité dépendent de l’action, notamment pour les
+[conversations et les demandes RGPD](docs/administration.md). Les notes internes restent dans le dossier
+administratif. Les champs de réponse publique et d’échange sont destinés à la personne concernée.
 
-## Dépendances et chaîne de construction
+`localStorage` conserve le thème (`histae_theme`), la langue (`histae_locale`) et les hypothèses numériques de
+simulation avec le réglage Apple (`histae_forecast`). Le dashboard efface les anciennes clés de session
+présentes dans le stockage navigateur. Le cache de prénoms est limité à 1 000 entrées en mémoire. Un prénom
+expire après cinq minutes et l’absence de prénom après 30 secondes.
 
-- pnpm et `pnpm-lock.yaml` sont obligatoires ; ne pas créer de `package-lock.json` ;
-- les scripts d’installation autorisés sont déclarés dans `pnpm-workspace.yaml` ; `msw` est uniquement une
-  dépendance de test ;
-- `pnpm run security:audit` contrôle les dépendances de production ;
-- le build de production n’émet pas de source map ;
-- aucune variable `VITE_*` ne doit contenir un secret ;
-- une mise à jour de dépendance sensible doit être suivie de `pnpm run validate` et de l’audit.
-
-Les audits de dépendances ne couvrent ni l’infrastructure, ni une compromission de compte, ni les erreurs métier et
-ne remplacent pas un pentest.
-
-## Vérifications avant déploiement
-
-- URL HTTPS, certificat, redirections, origine et RP ID vérifiés sur la cible ;
-- cookie réellement `__Host-`, `Secure`, `HttpOnly` et `SameSite=Strict` ;
-- en-têtes contrôlés sur HTML, actifs, erreurs et redirections ;
-- accès réseau restreint selon la politique retenue ;
-- au moins deux passkeys distinctes par administrateur et procédure de récupération testée ;
-- rôle révoqué et passkey compromise invalidant immédiatement les sessions ;
-- build inspecté sans source map, secret, URL interne ou fichier local ;
-- `pnpm run validate` et smoke test réel exécutés contre l’environnement cible ;
-- procédures de déploiement, retour arrière et révocation urgente répétées.
+Les secrets de session, jetons d’enrôlement, numéros complets, contenus de modération et rapports financiers ne
+doivent pas être recopiés dans des logs, des tickets ou des fixtures. Le
+[guide de déploiement](docs/deploiement.md#cache-en-têtes-et-journaux) décrit les règles de publication des
+fichiers et les journaux expurgés du serveur HTTP.
 
 ## Signalement et incident
 
-Une vulnérabilité doit être signalée en privé aux mainteneurs, sans ticket public contenant un secret ou une donnée
-personnelle. En cas de compromission : restreindre l’accès, révoquer passkeys et sessions côté API, préserver les
-audits utiles, corriger la cause puis vérifier la restauration avant réouverture.
+Signaler les vulnérabilités en privé aux mainteneurs. Pour un incident lié à un compte administratif,
+restreindre l’accès sur la cible, révoquer les sessions et clés concernées et conserver les audits nécessaires à
+l’investigation. Vérifier ensuite que les accès révoqués sont refusés et que la connexion fonctionne avec une
+clé autorisée avant de rétablir l’accès.

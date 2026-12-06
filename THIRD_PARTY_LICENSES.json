@@ -1,11 +1,10 @@
 {
   "reviewed_on": "2026-10-23",
   "repository": "histae-dashboard",
-  "scope": "Declared licenses of resolved packages, including build/test and optional platforms; not a release SBOM or full license-text bundle.",
+  "scope": "Historical snapshot of declared npm package licenses, including build, test and optional platform dependencies.",
   "limitations": [
-    "Registry metadata and local license inspection are not a certification of compliance.",
-    "Native SDKs, complete container contents, model weights and historical grants require separate review.",
-    "Python inventory covers direct pinned requirements only."
+    "Compare package versions with the current pnpm-lock.yaml before relying on this snapshot.",
+    "The browser bundle, runtime image and complete license texts are outside the inventory."
   ],
   "packages": [
     {
