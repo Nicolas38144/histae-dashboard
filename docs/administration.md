@@ -31,7 +31,21 @@ payante encore valide continue de déterminer les droits après le retrait de l�
 
 Dans **Modération → Documents légaux**, le superadmin consulte les quatre textes proposés par
 `GET /api/admin/legal/documents` dans la langue du dashboard. Le lien indique la langue réellement disponible.
-La publication exige une authentification récente par clé d’accès.
+La publication et la correction exigent une authentification récente par clé d’accès.
+
+### Corriger uniquement la référence juridique
+
+Sur la carte d’un document publié, choisir **Modifier la référence**. Vérifier la
+version affichée, saisir la référence de validation et cliquer sur **Enregistrer**.
+Cette action permet aussi de compléter une référence manquante. Elle conserve le
+texte, la version, la date et les consentements existants. L’ancienne référence,
+la nouvelle, l’auteur et la date de correction sont enregistrés dans le journal privé.
+
+Le dashboard envoie la version et la référence précédentes à
+`PATCH /api/admin/legal/documents/review-reference`. Si l’une des deux valeurs
+a changé, fermer la fenêtre et actualiser la liste avant de décider à nouveau.
+
+### Publier une nouvelle édition
 
 1. Mettre à jour le texte et ses traductions aux URL configurées dans l’API. Vérifier les liens.
 2. Choisir **Première publication** ou **Changer la version** sur le document concerné. Saisir un identifiant inédit, par exemple

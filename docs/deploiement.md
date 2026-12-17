@@ -7,10 +7,12 @@ pas de source maps. Pour examiner le build hors conteneur, utiliser `pnpm run bu
 
 ## Activer la publication des documents légaux
 
-Déployer la migration 007 puis remplacer toutes les instances de l’API avant de livrer le dashboard.
-Suivre le guide `docs/database/legal-catalog.md` dans le dépôt API, notamment la capture du catalogue
-avant l’arrêt de l’ancienne API. Aucune nouvelle variable n’est nécessaire dans le dashboard.
+Déployer l’API avec la migration 008 avant de livrer le dashboard. Si la base est
+déjà en 007, le déploiement habituel suffit. Pour une base plus ancienne, suivre
+le guide `docs/database/legal-catalog.md` du dépôt API avant l’arrêt de l’ancienne API.
+Aucune nouvelle variable n’est nécessaire dans le dashboard.
 La consultation administrative et la publication utilisent `/api/admin/legal/documents`.
+La correction de référence utilise `PATCH /api/admin/legal/documents/review-reference`.
 Ne publier aucune édition pour tester la production. Vérifier en recette le premier enregistrement,
 les droits, le contrôle WebAuthn et le renouvellement des consentements.
 

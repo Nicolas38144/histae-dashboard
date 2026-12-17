@@ -53,6 +53,23 @@ export async function getLegalDocuments(): Promise<LegalDocument[]> {
   return docs;
 }
 
+export function validReviewReference(value: string) {
+  return !!value && [...value].length <= 128 && !/\p{Cc}/u.test(value);
+}
+
+export async function updateReviewReference(doc: LegalDocument, reference: string) {
+  if (doc.required_document_version === null || !validReviewReference(reference) || reference === doc.review_reference) {
+    throw new LocalizedError('legal.invalid');
+  }
+  const response = await api.patch('/admin/legal/documents/review-reference', {
+    consent_type: doc.consent_type,
+    expected_version: doc.required_document_version,
+    expected_review_reference: doc.review_reference,
+    review_reference: reference,
+  });
+  if (response.status !== 204) throw new LocalizedError('legal.reviewUnconfirmed');
+}
+
 export async function publishDocument(doc: LegalDocument, version: string, date: string, reviewReference: string) {
   try {
     const response = await api.patch('/admin/legal/documents', {

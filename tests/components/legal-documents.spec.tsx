@@ -59,7 +59,7 @@ describe('Legal documents', () => {
     const cards = await screen.findAllByRole('article');
     expect(cards).toHaveLength(4);
     expect(within(cards[0]).getByRole('link')).toHaveAttribute('href', documents[0].document_url);
-    await user.click(within(cards[0]).getByRole('button'));
+    await user.click(within(cards[0]).getByRole('button', { name: 'Changer la version' }));
     const dialog = within(screen.getByRole('dialog'));
     const input = dialog.getByLabelText('Nouvelle version');
     const publish = dialog.getByRole('button', { name: 'Publier la version' });
@@ -83,6 +83,60 @@ describe('Legal documents', () => {
     expect(screen.getAllByText('Version actuelle · v1')).toHaveLength(3);
   });
 
+  it('edits only the private reference on the current edition and reloads the card', async () => {
+    const user = userEvent.setup();
+    let body: unknown;
+    const publish = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    const current = { ...documents[0], review_reference: 'DPO-1', document_date: '2026-10-26' };
+    server.use(http.get(read, () => HttpResponse.json({ documents: [current, ...documents.slice(1)] })),
+      http.patch(write, publish),
+      http.patch(write + '/review-reference', async ({ request }) => {
+        body = await request.json();
+        current.review_reference = 'DPO-2';
+        return new HttpResponse(null, { status: 204 });
+      }));
+    renderDashboard(<LegalDocuments />);
+    const card = within((await screen.findAllByRole('article'))[0]);
+    await user.click(card.getByRole('button', { name: 'Modifier la référence' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const field = dialog.getByLabelText(/Référence de validation/);
+    const save = dialog.getByRole('button', { name: 'Enregistrer' });
+    expect(field).toHaveValue('DPO-1');
+    expect(save).toBeDisabled();
+    expect(dialog.queryByLabelText('Nouvelle version')).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Date du nouveau texte/)).not.toBeInTheDocument();
+    await user.clear(field);
+    expect(save).toBeDisabled();
+    await user.paste('x'.repeat(129));
+    expect(save).toBeDisabled();
+    await user.clear(field);
+    await user.paste(' DPO-2 ');
+    await user.click(save);
+    expect(await screen.findByText('Référence de validation juridique · DPO-2')).toBeVisible();
+    expect(screen.getAllByText('Version actuelle · v1')).toHaveLength(4);
+    expect(body).toEqual({ consent_type: current.consent_type, expected_version: 'v1',
+      expected_review_reference: 'DPO-1', review_reference: 'DPO-2' });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('allows a missing reference and retains the correction on a concurrent edit', async () => {
+    const user = userEvent.setup();
+    let body: unknown;
+    server.use(http.patch(write + '/review-reference', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ error: { code: 'legal_review_reference_conflict' } }, { status: 409 });
+    }));
+    renderDashboard(<LegalDocuments />);
+    await user.click((await screen.findAllByRole('button', { name: 'Modifier la référence' }))[0]);
+    const dialog = within(screen.getByRole('dialog'));
+    const input = dialog.getByLabelText(/Référence de validation/);
+    await user.type(input, 'DPO-3');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    expect(await dialog.findByText(/La référence a changé/)).toBeVisible();
+    expect(input).toHaveValue('DPO-3');
+    expect(body).toMatchObject({ expected_review_reference: null, review_reference: 'DPO-3' });
+  });
+
   it('initializes an empty catalogue with a null expected version and a review reference', async () => {
     const user = userEvent.setup();
     let body: unknown;
@@ -95,6 +149,7 @@ describe('Legal documents', () => {
     renderDashboard(<LegalDocuments />);
     const cards = await screen.findAllByRole('article');
     expect(screen.getByRole('alert')).toHaveTextContent(/quatre documents/);
+    expect(screen.queryByRole('button', { name: 'Modifier la référence' })).not.toBeInTheDocument();
     await user.click(within(cards[0]).getByRole('button', { name: 'Première publication' }));
     const dialog = within(screen.getByRole('dialog'));
     await user.type(dialog.getByLabelText('Nouvelle version'), 'v1');
@@ -119,7 +174,7 @@ describe('Legal documents', () => {
     const patch = vi.fn(() => HttpResponse.json({ error: { code } }, { status }));
     server.use(http.patch(write, patch));
     renderDashboard(<LegalDocuments />);
-    await user.click(within((await screen.findAllByRole('article'))[3]).getByRole('button'));
+    await user.click(within((await screen.findAllByRole('article'))[3]).getByRole('button', { name: 'Changer la version' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/fonctionnalités liées/)).toBeVisible();
     await user.type(dialog.getByLabelText('Nouvelle version'), 'v2');

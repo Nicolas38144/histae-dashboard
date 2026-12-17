@@ -6,7 +6,7 @@ import {
   FormControlLabel, Link, Paper, Stack, TextField, Typography,
 } from '@mui/material';
 import { errorMessage } from '../api/client';
-import { getLegalDocuments, publishDocument, validDocumentDate, type LegalDocument } from '../api/legal-documents';
+import { getLegalDocuments, publishDocument, updateReviewReference, validDocumentDate, validReviewReference, type LegalDocument } from '../api/legal-documents';
 import type { AdminSession } from '../api/types';
 import { AsyncState } from '../components/AsyncState';
 import { PageHeader } from '../components/PageHeader';
@@ -33,8 +33,13 @@ function currentVersion(doc: LegalDocument) {
 
 function Catalog() {
   const { data, loading, error, reload } = useAsyncData(getLegalDocuments);
-  const [selected, select] = useState<LegalDocument | null>(null);
+  const [selected, select] = useState<{ doc: LegalDocument; action: 'publish' | 'review' } | null>(null);
   const { showNotification } = useNotification();
+  function saved() {
+    showNotification(t(selected?.action === 'review' ? 'legal.reviewSuccess' : 'legal.success'), 'success');
+    select(null);
+    reload();
+  }
   return (
     <>
       <PageHeader title={t('legal.title')} description={t('legal.description')}
@@ -59,27 +64,77 @@ function Catalog() {
                 <Link href={doc.document_url} target="_blank" rel="noopener noreferrer" underline="hover">
                   {t('legal.open', { language: doc.document_language.toUpperCase() })} <OpenInNewOutlined sx={{ fontSize: 16, verticalAlign: 'middle' }} />
                 </Link>
-                <Button variant="outlined" onClick={() => select(doc)}>{t(doc.required_document_version === null ? 'legal.initialize' : 'legal.change')}</Button>
+                {doc.required_document_version !== null && (
+                  <Button onClick={() => select({ doc, action: 'review' })}>{t('legal.editReview')}</Button>
+                )}
+                <Button variant="outlined" onClick={() => select({ doc, action: 'publish' })}>{t(doc.required_document_version === null ? 'legal.initialize' : 'legal.change')}</Button>
               </Stack>
             </Paper>
           ))}
         </Box>
       )}
-      {selected && <PublishDialog doc={selected} close={() => select(null)} published={() => {
-        select(null);
-        showNotification(t('legal.success'), 'success');
-        reload();
-      }} />}
+      {selected?.action === 'publish' && <PublishDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
+      {selected?.action === 'review' && <ReviewDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
     </>
   );
 }
 
-function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: () => void; published: () => void }) {
+interface DialogProps {
+  doc: LegalDocument;
+  close: () => void;
+  saved: () => void;
+}
+
+function ReviewDialog({ doc, close, saved }: DialogProps) {
+  const [draft, setDraft] = useState(doc.review_reference ?? '');
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const reference = draft.trim();
+  const valid = validReviewReference(reference);
+  const disabled = !valid || reference === doc.review_reference || saving;
+
+  async function submit() {
+    if (disabled) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      await updateReviewReference(doc, reference);
+      saved();
+    } catch (reason) {
+      setFailure(reason);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : close} aria-labelledby="edit-review-title">
+      <DialogTitle id="edit-review-title">{t('legal.editReview')}</DialogTitle>
+      <DialogContent>
+        <Stack component="form" id="edit-review" spacing={2} sx={{ pt: 1 }}
+          onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <Typography fontWeight={600}>{domainLabel(doc.consent_type)}</Typography>
+          <Typography>{currentVersion(doc)}</Typography>
+          <Alert severity="info">{t('legal.reviewInfo')}</Alert>
+          <TextField autoFocus label={t('legal.review')} required disabled={saving} value={draft}
+            helperText={t('legal.reviewHelp')} error={!!draft && !valid}
+            onChange={event => { setDraft(event.target.value); setFailure(null); }} />
+          {failure != null && <Alert severity="error">{errorMessage(failure)}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={saving} onClick={close}>{t('common.cancel')}</Button>
+        <Button type="submit" form="edit-review" variant="contained" disabled={disabled}>{t('common.save')}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function PublishDialog({ doc, close, saved }: DialogProps) {
   const [draft, setDraft] = useState('');
   const [date, setDate] = useState('');
   const [reference, setReference] = useState('');
   const review = reference.trim();
-  const validReview = !!review && [...review].length <= 128 && !/\p{Cc}/u.test(review);
+  const validReview = validReviewReference(review);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -95,7 +150,7 @@ function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: (
     setFailure(null);
     try {
       await publishDocument(doc, version, date, review);
-      published();
+      saved();
     } catch (reason) {
       setFailure(reason);
       setSaving(false);

@@ -40,6 +40,7 @@ const apiErrorMessages = (): Readonly<Record<string, string>> => ({
   invalid_admin_request_origin: t("errors.theDashboardOriginDoesNotMatchTheOneConfigured"),
   required_consent_missing: t('identityCorrection.consentMissing'),
   finance_report_conflict: t('storeBilling.conflict'),
+  legal_review_reference_conflict: t('legal.reviewConflict'),
   legal_document_version_conflict: t('legal.conflict'),
   legal_document_version_reused: t('legal.reused'),
   resource_changed: t("errors.thisContentHasChangedReloadItBeforeMakingA"),
