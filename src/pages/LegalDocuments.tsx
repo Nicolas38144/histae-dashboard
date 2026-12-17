@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
+import { OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
+import {
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
+  FormControlLabel, Link, Paper, Stack, TextField, Typography,
+} from '@mui/material';
+import { errorMessage } from '../api/client';
+import { getLegalDocuments, publishDocument, validDocumentDate, type LegalDocument } from '../api/legal-documents';
+import type { AdminSession } from '../api/types';
+import { AsyncState } from '../components/AsyncState';
+import { PageHeader } from '../components/PageHeader';
+import { useNotification } from '../components/notification-context';
+import { useAsyncData } from '../hooks/useAsyncData';
+import { t } from '../i18n/core';
+import { domainLabel } from '../i18n/domain';
+import { useLocale } from '../i18n/useLocale';
+import { formatDateOnly } from '../utils/format';
+
+export default function LegalDocuments() {
+  useLocale();
+  const session = useOutletContext<AdminSession>();
+  return session.role === 'superadmin'
+    ? <Catalog />
+    : <Alert severity="error">{t('legal.restricted')}</Alert>;
+}
+
+function Catalog() {
+  const { data, loading, error, reload } = useAsyncData(getLegalDocuments);
+  const [selected, select] = useState<LegalDocument | null>(null);
+  const { showNotification } = useNotification();
+  return (
+    <>
+      <PageHeader title={t('legal.title')} description={t('legal.description')}
+        actions={<Button startIcon={<RefreshOutlined />} disabled={loading} onClick={reload}>{t('common.refresh')}</Button>} />
+      <AsyncState loading={loading} error={error} onRetry={reload} />
+      {!loading && !error && (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
+          {data?.map(doc => (
+            <Paper component="article" variant="outlined" key={doc.consent_type} sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Typography component="h2" variant="h6" fontWeight={700}>{domainLabel(doc.consent_type)}</Typography>
+              <Box sx={{ mt: 'auto', overflowWrap: 'anywhere' }}>
+                <Typography>{t('legal.current', { version: doc.required_document_version })}</Typography>
+                {doc.document_date && <Typography color="text.secondary">{formatDateOnly(doc.document_date)}</Typography>}
+              </Box>
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                <Link href={doc.document_url} target="_blank" rel="noopener noreferrer" underline="hover">
+                  {t('legal.open', { language: doc.document_language.toUpperCase() })} <OpenInNewOutlined sx={{ fontSize: 16, verticalAlign: 'middle' }} />
+                </Link>
+                <Button variant="outlined" onClick={() => select(doc)}>{t('legal.change')}</Button>
+              </Stack>
+            </Paper>
+          ))}
+        </Box>
+      )}
+      {selected && <PublishDialog doc={selected} close={() => select(null)} published={() => {
+        select(null);
+        showNotification(t('legal.success'), 'success');
+        reload();
+      }} />}
+    </>
+  );
+}
+
+function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: () => void; published: () => void }) {
+  const [draft, setDraft] = useState('');
+  const [date, setDate] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const version = draft.trim();
+  const unchanged = version === doc.required_document_version;
+  const validVersion = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) && !unchanged;
+  const valid = validVersion && (!date || validDocumentDate(date));
+  const mandatory = doc.consent_type === 'terms_of_service_acceptance' || doc.consent_type === 'privacy_notice_acknowledgement';
+
+  async function submit() {
+    if (!confirmed || !valid || saving) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      await publishDocument(doc, version, date);
+      published();
+    } catch (reason) {
+      setFailure(reason);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : close}>
+      <DialogTitle>{domainLabel(doc.consent_type)}</DialogTitle>
+      <DialogContent>
+        <Stack component="form" id="publish-version" spacing={2} sx={{ pt: 1 }}
+          onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <Typography sx={{ overflowWrap: 'anywhere' }}>{t('legal.current', { version: doc.required_document_version })}</Typography>
+          <Alert severity="warning">{t(mandatory ? 'legal.mandatory' : 'legal.optional')}</Alert>
+          <TextField autoFocus label={t('legal.next')} disabled={saving} value={draft}
+            onChange={event => { setDraft(event.target.value); setConfirmed(false); setFailure(null); }}
+            error={!!draft && !validVersion}
+            helperText={t(unchanged ? 'legal.unchanged' : 'legal.format')} />
+          <TextField type="date" label={t('legal.date')} slotProps={{ inputLabel: { shrink: true } }}
+            disabled={saving} value={date} error={!!date && !validDocumentDate(date)}
+            onChange={event => { setDate(event.target.value); setConfirmed(false); }} />
+          <FormControlLabel control={<Checkbox checked={confirmed} disabled={!valid || saving}
+            onChange={event => setConfirmed(event.target.checked)} />} label={t('legal.confirm')} />
+          {failure != null && <Alert severity="error">{errorMessage(failure)}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={saving} onClick={close}>{t('common.cancel')}</Button>
+        <Button type="submit" form="publish-version" variant="contained" disabled={!valid || !confirmed || saving}>{t('legal.publish')}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

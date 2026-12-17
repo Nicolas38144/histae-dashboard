@@ -27,6 +27,28 @@ banni, ou retirer une offre existante. Le Premium automatique des comptes de rev
 La commande envoie `{ enabled: boolean }` à `PATCH /api/admin/users/:id/complimentary-premium`. Une souscription
 payante encore valide continue de déterminer les droits après le retrait de l’offre.
 
+## Documents légaux
+
+Dans **Modération → Documents légaux**, le superadmin consulte les quatre textes proposés par
+`GET /api/legal/documents` dans la langue du dashboard. Le lien indique la langue réellement disponible.
+La publication exige une authentification récente par clé d’accès.
+
+1. Mettre à jour le texte et ses traductions aux URL configurées dans l’API. Vérifier les liens.
+2. Choisir **Changer la version** sur le document concerné. Saisir un identifiant inédit, par exemple
+   `2026-12-17.1`, et éventuellement la date du texte. Une date vide donne une édition sans date.
+3. Vérifier l’avertissement, confirmer la mise en ligne des textes et choisir **Publier la version**.
+   Vérifier la nouvelle version au retour dans le catalogue.
+
+La publication prend effet immédiatement dans toutes les langues. Une nouvelle édition des conditions
+d’utilisation ou de la politique de confidentialité impose de renouveler l’accord pour retrouver l’accès
+complet. Les consentements aux données sensibles et à la localisation conditionnent les fonctionnalités
+correspondantes. Les anciennes preuves sont conservées.
+
+Le dashboard envoie le type, la version affichée, la nouvelle version et sa date à
+`PATCH /api/admin/legal/documents`. En cas de conflit, actualiser la liste avant de décider à nouveau.
+Si le conflit persiste avant la première publication, vérifier la concordance entre la configuration et
+`legal_publication` côté API. Pour corriger un texte déjà publié, lui attribuer une nouvelle version.
+
 ## Signalements et modération
 
 **Signalements** filtre les dossiers par statut `pending`, `reviewed` ou `dismissed`. Le sélecteur modifie le

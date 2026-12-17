@@ -1,5 +1,5 @@
 import {
-  AssessmentOutlined, GavelOutlined, GroupsOutlined, LocalOfferOutlined,
+  AssessmentOutlined, DescriptionOutlined, GavelOutlined, GroupsOutlined, LocalOfferOutlined,
   PolicyOutlined, PriceChangeOutlined, QuestionAnswerOutlined, SecurityOutlined,
   SmsOutlined, SyncProblemOutlined, FactCheckOutlined, AdminPanelSettingsOutlined,
   MarkunreadMailboxOutlined, MonitorHeartOutlined, ShowChartOutlined, SupportAgentOutlined,
@@ -22,6 +22,9 @@ export function navigationGroups(role: AdminSession['role'], search: string) {
       { path: '/reports', label: t('common.reports'), icon: <GavelOutlined /> },
       { path: '/content-moderation', label: t('common.moderation'), icon: <FactCheckOutlined /> },
       { path: '/privacy-requests', label: t('common.gdprRequests'), icon: <PolicyOutlined /> },
+      ...(role === 'superadmin'
+        ? [{ path: '/legal-documents', label: t('legal.title'), icon: <DescriptionOutlined /> }]
+        : []),
       { path: '/support-cases', label: t('casework.support'), icon: <SupportAgentOutlined /> },
     ] },
     { id: 'payments', label: t('workspace.payments'), entries: [

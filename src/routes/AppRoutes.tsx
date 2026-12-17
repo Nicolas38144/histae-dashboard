@@ -8,6 +8,7 @@ import { AppShell } from '../components/AppShell';
 
 const AuditLogs = lazy(() => import('../pages/AuditLogs'));
 const Login = lazy(() => import('../pages/Login'));
+const LegalDocuments = lazy(() => import('../pages/LegalDocuments'));
 const Overview = lazy(() => import('../pages/Overview'));
 const Plans = lazy(() => import('../pages/Plans'));
 const PhotoReconciliation = lazy(() => import('../pages/PhotoReconciliation'));
@@ -58,6 +59,7 @@ export default function AppRoutes({ mode, toggleMode }: { mode: 'light' | 'dark'
               <Route path="/traits" element={<Traits />} />
               <Route path="/profile-questions" element={<ProfileQuestions />} />
               <Route path="/privacy-requests" element={<PrivacyRequests />} />
+              <Route path="/legal-documents" element={<LegalDocuments />} />
               <Route path="/plans" element={<Plans />} />
               <Route path="/photo-reconciliation" element={<PhotoReconciliation />} />
               <Route path="/outbox-dead-letters" element={<OutboxDeadLetters />} />
