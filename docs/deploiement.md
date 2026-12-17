@@ -7,25 +7,12 @@ pas de source maps. Pour examiner le build hors conteneur, utiliser `pnpm run bu
 
 ## Activer la publication des documents légaux
 
-L’API au commit `01c860b` permet la consultation du catalogue. Pour activer les modifications, intégrer
-[histae-api-legal-versions.patch](histae-api-legal-versions.patch) dans le dépôt API. Depuis la racine
-du dashboard, avec les deux dépôts côte à côte, vérifier puis appliquer le correctif une seule fois.
-
-```sh
-git -C ../histae-api-rust apply --check ../histae-dashboard/docs/histae-api-legal-versions.patch
-git -C ../histae-api-rust apply ../histae-dashboard/docs/histae-api-legal-versions.patch
-```
-
-Dans le dépôt API, exécuter `cargo test --test profiles_contract` et `scripts/verify-postgres-roles.sh`
-sur l’environnement de test équipé de Docker. Construire l’API et son migrateur. Appliquer la migration
-006 avec `db-migrate`, puis remplacer toutes les instances API avant d’activer le nouveau dashboard.
-En préproduction, vérifier une publication et le renouvellement du consentement dans l’app.
-
-Avant la première modification de chaque document, la configuration existante reste active. Vérifier
-que toute édition déjà inscrite dans `legal_publication` correspond à la version configurée. Après une
-publication depuis le dashboard, la base devient la référence pour la version et la date de ce document.
-Les URL restent configurées côté API et le mode `require_explicit` reste inchangé. Avant tout retour
-à une API antérieure, aligner ses versions et dates sur les éditions publiées.
+Déployer la migration 007 puis remplacer toutes les instances de l’API avant de livrer le dashboard.
+Suivre le guide `docs/database/legal-catalog.md` dans le dépôt API, notamment la capture du catalogue
+avant l’arrêt de l’ancienne API. Aucune nouvelle variable n’est nécessaire dans le dashboard.
+La consultation administrative et la publication utilisent `/api/admin/legal/documents`.
+Ne publier aucune édition pour tester la production. Vérifier en recette le premier enregistrement,
+les droits, le contrôle WebAuthn et le renouvellement des consentements.
 
 ## Prérequis de la cible
 

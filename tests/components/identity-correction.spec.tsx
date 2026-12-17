@@ -93,11 +93,15 @@ describe('profile identity corrections', () => {
     window.history.replaceState({}, '', '/privacy-requests');
     render(<NotifierProvider><App /></NotifierProvider>);
 
-    await user.click(await screen.findByRole('button', { name: 'Prendre en charge' }));
+    const requestId = await screen.findByText(rectification.id, {}, { timeout: 5000 });
+    const row = requestId.closest('tr');
+    if (!row) throw new Error('Missing rectification request row');
+    await user.click(within(row).getByRole('button', { name: 'Prendre en charge' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirmer' }));
     expect(await screen.findByRole('button', { name: 'Résoudre' })).toBeVisible();
     await user.click(await screen.findByRole('link', { name: 'Corriger le profil' }));
-    await user.type(await screen.findByLabelText('Motif d’accès (3 à 500 caractères)'), accessReason);
+    await user.click(await screen.findByLabelText('Motif d’accès (3 à 500 caractères)'));
+    await user.paste(accessReason);
     await user.click(screen.getByRole('button', { name: 'Consulter le dossier' }));
     await user.click(await screen.findByRole('button', { name: 'Corriger le profil' }));
 
@@ -110,7 +114,8 @@ describe('profile identity corrections', () => {
     await user.type(birthdate, '1995-05-13');
     await user.click(editor.getByRole('combobox', { name: 'Sexe' }));
     await user.click(screen.getByRole('option', { name: 'Femme' }));
-    await user.type(editor.getByLabelText(/Motif de la correction/), correctionReason);
+    await user.click(editor.getByLabelText(/Motif de la correction/));
+    await user.paste(correctionReason);
     await user.click(editor.getByRole('button', { name: 'Enregistrer la correction' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Camille corrigée'));
     expect(rectification.status).toBe('in_progress');
@@ -118,7 +123,8 @@ describe('profile identity corrections', () => {
     await user.click(screen.getByRole('link', { name: 'Retour aux demandes RGPD' }));
     await user.click(await screen.findByRole('button', { name: 'Résoudre' }));
     const resolution = within(await screen.findByRole('dialog'));
-    await user.type(resolution.getByLabelText(/Réponse à l’utilisateur/), response);
+    await user.click(resolution.getByLabelText(/Réponse à l’utilisateur/));
+    await user.paste(response);
     await user.click(resolution.getByRole('button', { name: 'Confirmer' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

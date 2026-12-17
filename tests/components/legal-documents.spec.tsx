@@ -9,12 +9,12 @@ import { adminSession } from '../fixtures';
 import { renderDashboard } from '../helpers/render';
 import { server } from '../mocks/server';
 
-const read = 'http://localhost/api/legal/documents';
+const read = 'http://localhost/api/admin/legal/documents';
 const write = 'http://localhost/api/admin/legal/documents';
 const documents = [
   'terms_of_service_acceptance', 'privacy_notice_acknowledgement', 'sensitive_data_consent', 'location_consent',
 ].map(consent_type => ({
-  consent_type, required_document_version: 'v1', document_date: null,
+  consent_type, required_document_version: 'v1', review_reference: null, document_date: null,
   document_language: 'fr', document_url: 'https://example.org/' + consent_type,
 }));
 
@@ -48,7 +48,7 @@ describe('Legal documents', () => {
     server.use(http.patch(write, async ({ request }) => {
       body = await request.json();
       server.use(http.get(read, () => HttpResponse.json({ documents: [
-        { ...documents[0], required_document_version: 'v2', document_date: '2026-12-17' }, ...documents.slice(1),
+        { ...documents[0], required_document_version: 'v2', review_reference: 'DPO-2', document_date: '2026-12-17' }, ...documents.slice(1),
       ] })));
       return new HttpResponse(null, { status: 204 });
     }));
@@ -70,14 +70,43 @@ describe('Legal documents', () => {
     }
     await user.clear(input);
     await user.type(input, ' v2 ');
+    expect(dialog.getByRole('checkbox')).toBeDisabled();
+    await user.type(dialog.getByLabelText(/Référence de validation/), 'DPO-2');
     await user.click(dialog.getByRole('checkbox'));
     await user.type(dialog.getByLabelText(/Date du nouveau texte/), '2026-12-17');
     expect(publish).toBeDisabled();
     await user.click(dialog.getByRole('checkbox'));
     await user.click(publish);
     expect(await screen.findByText('Version actuelle · v2')).toBeVisible();
-    expect(body).toEqual({ consent_type: documents[0].consent_type, expected_version: 'v1', document_version: 'v2', document_date: '2026-12-17' });
+    expect(screen.getByText('Référence de validation juridique · DPO-2')).toBeVisible();
+    expect(body).toEqual({ consent_type: documents[0].consent_type, expected_version: 'v1', document_version: 'v2', review_reference: 'DPO-2', document_date: '2026-12-17' });
     expect(screen.getAllByText('Version actuelle · v1')).toHaveLength(3);
+  });
+
+  it('initializes an empty catalogue with a null expected version and a review reference', async () => {
+    const user = userEvent.setup();
+    let body: unknown;
+    server.use(http.get(read, () => HttpResponse.json({ documents: documents.map(doc =>
+      ({ ...doc, required_document_version: null })) })),
+      http.patch(write, async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }));
+    renderDashboard(<LegalDocuments />);
+    const cards = await screen.findAllByRole('article');
+    expect(screen.getByRole('alert')).toHaveTextContent(/quatre documents/);
+    await user.click(within(cards[0]).getByRole('button', { name: 'Première publication' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.type(dialog.getByLabelText('Nouvelle version'), 'v1');
+    const review = dialog.getByLabelText(/Référence de validation/);
+    await user.type(review, '   ');
+    expect(dialog.getByRole('checkbox')).toBeDisabled();
+    await user.type(review, 'DPO-1');
+    await user.click(dialog.getByRole('checkbox'));
+    await user.click(dialog.getByRole('button', { name: 'Publier la version' }));
+    expect(await screen.findByText('Nouvelle version publiée.')).toBeVisible();
+    expect(body).toEqual({ consent_type: documents[0].consent_type, expected_version: null,
+      document_version: 'v1', document_date: null, review_reference: 'DPO-1' });
   });
 
   it.each([
@@ -94,6 +123,7 @@ describe('Legal documents', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/fonctionnalités liées/)).toBeVisible();
     await user.type(dialog.getByLabelText('Nouvelle version'), 'v2');
+    await user.type(dialog.getByLabelText(/Référence de validation/), 'DPO-2');
     await user.click(dialog.getByRole('checkbox'));
     await user.click(dialog.getByRole('button', { name: 'Publier la version' }));
     expect(await dialog.findByText(message)).toBeVisible();

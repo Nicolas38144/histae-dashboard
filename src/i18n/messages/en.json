@@ -1,5 +1,11 @@
 {
   "legal.unavailable": "This API does not yet support publishing versions. Check the API deployment.",
+  "legal.unpublished": "Unpublished",
+  "legal.initialize": "First publication",
+  "legal.review": "Legal review reference",
+  "legal.currentReview": "Legal review reference · {reference}",
+  "legal.reviewHelp": "Enter the review reference for this edition (up to 128 characters).",
+  "legal.setup": "Publish all four documents to enable the public catalogue and consent collection.",
   "legal.title": "Legal documents",
   "legal.description": "Each document has one version across all translations. Publishing requires recent authentication.",
   "legal.restricted": "Only superadmins can publish documents.",

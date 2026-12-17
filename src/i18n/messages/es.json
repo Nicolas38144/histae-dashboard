@@ -1,5 +1,11 @@
 {
   "legal.unavailable": "Esta API aún no permite publicar versiones. Compruebe el despliegue de la API.",
+  "legal.unpublished": "Sin publicar",
+  "legal.initialize": "Primera publicación",
+  "legal.review": "Referencia de revisión jurídica",
+  "legal.currentReview": "Referencia de revisión jurídica · {reference}",
+  "legal.reviewHelp": "Indica la referencia de la revisión de esta edición (máximo 128 caracteres).",
+  "legal.setup": "Publica los cuatro documentos para habilitar el catálogo público y la recogida de consentimientos.",
   "legal.title": "Documentos legales",
   "legal.description": "Todas las traducciones comparten la misma versión de cada documento. La publicación exige autenticación reciente.",
   "legal.restricted": "Solo los superadministradores pueden publicar documentos.",

@@ -30,13 +30,13 @@ payante encore valide continue de déterminer les droits après le retrait de l�
 ## Documents légaux
 
 Dans **Modération → Documents légaux**, le superadmin consulte les quatre textes proposés par
-`GET /api/legal/documents` dans la langue du dashboard. Le lien indique la langue réellement disponible.
+`GET /api/admin/legal/documents` dans la langue du dashboard. Le lien indique la langue réellement disponible.
 La publication exige une authentification récente par clé d’accès.
 
 1. Mettre à jour le texte et ses traductions aux URL configurées dans l’API. Vérifier les liens.
-2. Choisir **Changer la version** sur le document concerné. Saisir un identifiant inédit, par exemple
+2. Choisir **Première publication** ou **Changer la version** sur le document concerné. Saisir un identifiant inédit, par exemple
    `2026-12-17.1`, et éventuellement la date du texte. Une date vide donne une édition sans date.
-3. Vérifier l’avertissement, confirmer la mise en ligne des textes et choisir **Publier la version**.
+3. Indiquer la référence de validation juridique de cette édition (1 à 128 caractères). Vérifier l’avertissement, confirmer la mise en ligne des textes et choisir **Publier la version**.
    Vérifier la nouvelle version au retour dans le catalogue.
 
 La publication prend effet immédiatement dans toutes les langues. Une nouvelle édition des conditions
@@ -44,10 +44,10 @@ d’utilisation ou de la politique de confidentialité impose de renouveler l’
 complet. Les consentements aux données sensibles et à la localisation conditionnent les fonctionnalités
 correspondantes. Les anciennes preuves sont conservées.
 
-Le dashboard envoie le type, la version affichée, la nouvelle version et sa date à
+Le dashboard envoie le type, la version affichée, la nouvelle version, sa date et la référence de validation à
 `PATCH /api/admin/legal/documents`. En cas de conflit, actualiser la liste avant de décider à nouveau.
-Si le conflit persiste avant la première publication, vérifier la concordance entre la configuration et
-`legal_publication` côté API. Pour corriger un texte déjà publié, lui attribuer une nouvelle version.
+Pour une première publication, la version attendue est nulle. Il faut publier les quatre documents pour ouvrir
+le catalogue public. Une ancienne édition peut ne pas avoir de référence connue. Pour corriger un texte déjà publié, lui attribuer une nouvelle version.
 
 ## Signalements et modération
 

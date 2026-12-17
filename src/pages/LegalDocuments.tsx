@@ -25,6 +25,12 @@ export default function LegalDocuments() {
     : <Alert severity="error">{t('legal.restricted')}</Alert>;
 }
 
+function currentVersion(doc: LegalDocument) {
+  return doc.required_document_version === null
+    ? t('legal.unpublished')
+    : t('legal.current', { version: doc.required_document_version });
+}
+
 function Catalog() {
   const { data, loading, error, reload } = useAsyncData(getLegalDocuments);
   const [selected, select] = useState<LegalDocument | null>(null);
@@ -34,20 +40,26 @@ function Catalog() {
       <PageHeader title={t('legal.title')} description={t('legal.description')}
         actions={<Button startIcon={<RefreshOutlined />} disabled={loading} onClick={reload}>{t('common.refresh')}</Button>} />
       <AsyncState loading={loading} error={error} onRetry={reload} />
+      {!loading && !error && data?.some(doc => doc.required_document_version === null) && (
+        <Alert severity="warning" sx={{ mb: 2 }}>{t('legal.setup')}</Alert>
+      )}
       {!loading && !error && (
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
           {data?.map(doc => (
             <Paper component="article" variant="outlined" key={doc.consent_type} sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Typography component="h2" variant="h6" fontWeight={700}>{domainLabel(doc.consent_type)}</Typography>
               <Box sx={{ mt: 'auto', overflowWrap: 'anywhere' }}>
-                <Typography>{t('legal.current', { version: doc.required_document_version })}</Typography>
+                <Typography>{currentVersion(doc)}</Typography>
                 {doc.document_date && <Typography color="text.secondary">{formatDateOnly(doc.document_date)}</Typography>}
+                {doc.review_reference && <Typography color="text.secondary">
+                  {t('legal.currentReview', { reference: doc.review_reference })}
+                </Typography>}
               </Box>
               <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
                 <Link href={doc.document_url} target="_blank" rel="noopener noreferrer" underline="hover">
                   {t('legal.open', { language: doc.document_language.toUpperCase() })} <OpenInNewOutlined sx={{ fontSize: 16, verticalAlign: 'middle' }} />
                 </Link>
-                <Button variant="outlined" onClick={() => select(doc)}>{t('legal.change')}</Button>
+                <Button variant="outlined" onClick={() => select(doc)}>{t(doc.required_document_version === null ? 'legal.initialize' : 'legal.change')}</Button>
               </Stack>
             </Paper>
           ))}
@@ -65,13 +77,16 @@ function Catalog() {
 function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: () => void; published: () => void }) {
   const [draft, setDraft] = useState('');
   const [date, setDate] = useState('');
+  const [reference, setReference] = useState('');
+  const review = reference.trim();
+  const validReview = !!review && [...review].length <= 128 && !/\p{Cc}/u.test(review);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const version = draft.trim();
   const unchanged = version === doc.required_document_version;
   const validVersion = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) && !unchanged;
-  const valid = validVersion && (!date || validDocumentDate(date));
+  const valid = validReview && validVersion && (!date || validDocumentDate(date));
   const mandatory = doc.consent_type === 'terms_of_service_acceptance' || doc.consent_type === 'privacy_notice_acknowledgement';
 
   async function submit() {
@@ -79,7 +94,7 @@ function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: (
     setSaving(true);
     setFailure(null);
     try {
-      await publishDocument(doc, version, date);
+      await publishDocument(doc, version, date, review);
       published();
     } catch (reason) {
       setFailure(reason);
@@ -93,7 +108,7 @@ function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: (
       <DialogContent>
         <Stack component="form" id="publish-version" spacing={2} sx={{ pt: 1 }}
           onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <Typography sx={{ overflowWrap: 'anywhere' }}>{t('legal.current', { version: doc.required_document_version })}</Typography>
+          <Typography sx={{ overflowWrap: 'anywhere' }}>{currentVersion(doc)}</Typography>
           <Alert severity="warning">{t(mandatory ? 'legal.mandatory' : 'legal.optional')}</Alert>
           <TextField autoFocus label={t('legal.next')} disabled={saving} value={draft}
             onChange={event => { setDraft(event.target.value); setConfirmed(false); setFailure(null); }}
@@ -102,6 +117,9 @@ function PublishDialog({ doc, close, published }: { doc: LegalDocument; close: (
           <TextField type="date" label={t('legal.date')} slotProps={{ inputLabel: { shrink: true } }}
             disabled={saving} value={date} error={!!date && !validDocumentDate(date)}
             onChange={event => { setDate(event.target.value); setConfirmed(false); }} />
+          <TextField label={t('legal.review')} required disabled={saving} value={reference}
+            helperText={t('legal.reviewHelp')} error={!!reference && !validReview}
+            onChange={event => { setReference(event.target.value); setConfirmed(false); setFailure(null); }} />
           <FormControlLabel control={<Checkbox checked={confirmed} disabled={!valid || saving}
             onChange={event => setConfirmed(event.target.checked)} />} label={t('legal.confirm')} />
           {failure != null && <Alert severity="error">{errorMessage(failure)}</Alert>}

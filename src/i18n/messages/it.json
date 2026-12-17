@@ -1,5 +1,11 @@
 {
   "legal.unavailable": "Questa API non consente ancora di pubblicare versioni. Verifica la distribuzione dell’API.",
+  "legal.unpublished": "Non pubblicato",
+  "legal.initialize": "Prima pubblicazione",
+  "legal.review": "Riferimento della verifica legale",
+  "legal.currentReview": "Riferimento della verifica legale · {reference}",
+  "legal.reviewHelp": "Inserisci il riferimento della verifica di questa edizione (massimo 128 caratteri).",
+  "legal.setup": "Pubblica tutti e quattro i documenti per attivare il catalogo pubblico e la raccolta dei consensi.",
   "legal.title": "Documenti legali",
   "legal.description": "Tutte le traduzioni di ogni documento condividono la stessa versione. Per pubblicare serve un’autenticazione recente.",
   "legal.restricted": "Solo i superamministratori possono pubblicare documenti.",

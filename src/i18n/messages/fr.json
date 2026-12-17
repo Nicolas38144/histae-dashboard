@@ -1,5 +1,11 @@
 {
   "legal.unavailable": "Cette API ne permet pas encore de publier des versions. Vérifiez le déploiement de l’API.",
+  "legal.unpublished": "Non publié",
+  "legal.initialize": "Première publication",
+  "legal.review": "Référence de validation juridique",
+  "legal.currentReview": "Référence de validation juridique · {reference}",
+  "legal.reviewHelp": "Indiquez la référence de la validation de cette édition (128 caractères maximum).",
+  "legal.setup": "Publiez les quatre documents pour activer le catalogue public et la collecte des consentements.",
   "legal.title": "Documents légaux",
   "legal.description": "La version de chaque document est commune à toutes ses traductions. La publication exige une authentification récente.",
   "legal.restricted": "Publication réservée aux superadministrateurs.",

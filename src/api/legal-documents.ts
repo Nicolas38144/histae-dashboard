@@ -10,7 +10,8 @@ const kinds = [
 
 export interface LegalDocument {
   consent_type: typeof kinds[number];
-  required_document_version: string;
+  required_document_version: string | null;
+  review_reference: string | null;
   document_url: string;
   document_language: Locale;
   document_date: string | null;
@@ -26,7 +27,10 @@ function isDocument(item: unknown): item is LegalDocument {
   if (!item || typeof item !== 'object') return false;
   const doc = item as Partial<LegalDocument>;
   if (!doc.consent_type || !kinds.includes(doc.consent_type)
-    || typeof doc.required_document_version !== 'string' || !doc.required_document_version.trim()
+    || (doc.required_document_version !== null &&
+        (typeof doc.required_document_version !== 'string' || !doc.required_document_version.trim()))
+    || (doc.review_reference !== null && typeof doc.review_reference !== 'string')
+    || (doc.required_document_version === null && (doc.document_date !== null || doc.review_reference !== null))
     || !isLocale(doc.document_language) || typeof doc.document_url !== 'string'
     || (doc.document_date !== null && !(typeof doc.document_date === 'string' && validDocumentDate(doc.document_date)))) {
     return false;
@@ -40,7 +44,7 @@ function isDocument(item: unknown): item is LegalDocument {
 }
 
 export async function getLegalDocuments(): Promise<LegalDocument[]> {
-  const { data } = await api.get<{ documents?: unknown }>('/legal/documents');
+  const { data } = await api.get<{ documents?: unknown }>('/admin/legal/documents');
   const docs = data?.documents;
   if (!Array.isArray(docs) || docs.length !== kinds.length || !docs.every(isDocument)
     || new Set(docs.map(doc => doc.consent_type)).size !== kinds.length) {
@@ -49,13 +53,14 @@ export async function getLegalDocuments(): Promise<LegalDocument[]> {
   return docs;
 }
 
-export async function publishDocument(doc: LegalDocument, version: string, date: string) {
+export async function publishDocument(doc: LegalDocument, version: string, date: string, reviewReference: string) {
   try {
     const response = await api.patch('/admin/legal/documents', {
       consent_type: doc.consent_type,
       expected_version: doc.required_document_version,
       document_version: version,
       document_date: date || null,
+      review_reference: reviewReference,
     });
     if (response.status !== 204) throw new LocalizedError('legal.unconfirmed');
   } catch (error) {
