@@ -7,12 +7,16 @@ pas de source maps. Pour examiner le build hors conteneur, utiliser `pnpm run bu
 
 ## Activer la publication des documents légaux
 
-Déployer l’API avec la migration 008 avant de livrer le dashboard. Si la base est
-déjà en 007, le déploiement habituel suffit. Pour une base plus ancienne, suivre
+Déployer d’abord l’API Rust `0ba1b42` ou une version compatible et vérifier l’application de
+`009_authorization.sql`. Une ancienne API prolonge la session lors des lectures et ne fournit pas
+les contrats du mode strict et des historiques. Pour une base antérieure à 007, suivre
 le guide `docs/database/legal-catalog.md` du dépôt API avant l’arrêt de l’ancienne API.
 Aucune nouvelle variable n’est nécessaire dans le dashboard.
 La consultation administrative et la publication utilisent `/api/admin/legal/documents`.
 La correction de référence utilise `PATCH /api/admin/legal/documents/review-reference`.
+Sous `/api/admin/legal/documents`, contrôler également les lectures `publications` et `review-references`
+et la modification `PATCH explicit-mode`. Vérifier en recette le GET passif de session et le POST d’activité
+sans corps, ainsi que l’origine autorisée pour les mutations.
 Ne publier aucune édition pour tester la production. Vérifier en recette le premier enregistrement,
 les droits, le contrôle WebAuthn et le renouvellement des consentements.
 

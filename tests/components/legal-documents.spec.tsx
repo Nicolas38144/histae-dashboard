@@ -1,7 +1,6 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { legalCapabilities, type LegalEvent } from '../../src/features/legal/history';
 import { notifyAdminSessionExpired } from '../../src/auth/session';
 import App from '../../src/App';
 import { NotifierProvider } from '../../src/components/Notifier';
@@ -16,7 +15,7 @@ const write = 'http://localhost/api/admin/legal/documents';
 const documents = [
   'terms_of_service_acceptance', 'privacy_notice_acknowledgement', 'sensitive_data_consent', 'location_consent',
 ].map(consent_type => ({
-  consent_type, required_document_version: 'v1', review_reference: null, document_date: null,
+  consent_type, require_explicit: true, required_document_version: 'v1', review_reference: null, document_date: null,
   document_language: 'fr', document_url: 'https://example.org/' + consent_type,
 }));
 
@@ -152,6 +151,7 @@ describe('Legal documents', () => {
     const cards = await screen.findAllByRole('article');
     expect(screen.getByRole('alert')).toHaveTextContent(/quatre documents/);
     expect(screen.queryByRole('button', { name: 'Modifier la référence' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Modifier le mode strict')).toBeNull();
     await user.click(within(cards[0]).getByRole('button', { name: 'Première publication' }));
     const dialog = within(screen.getByRole('dialog'));
     await user.type(dialog.getByLabelText('Nouvelle version'), 'v1');
@@ -189,57 +189,186 @@ describe('Legal documents', () => {
   });
 });
 describe('legal history and session boundary', () => {
-  afterEach(() => { delete legalCapabilities.history; });
+  const publications = read + '/publications';
+  const changes = read + '/review-references';
+  const modeUrl = read + '/explicit-mode';
+  const publication = {
+    consent_type: documents[0].consent_type, document_version: 'v1', previous_version: null,
+    document_date: null, published_by: null, published_at: '2026-09-10T09:30:45.123456+00:00', review_reference: null,
+  };
+  const correction = {
+    id: '00000000-0000-7000-8000-000000000001', consent_type: documents[0].consent_type, document_version: 'v1',
+    previous_reference: null, review_reference: 'DPO-1', changed_by: adminSession.user_id, changed_at: '2026-09-12T10:00:00Z',
+  };
+  beforeEach(() => server.use(http.get(read, () => HttpResponse.json({ documents }))));
 
-  it('distinguishes unavailable history and unknown strict mode', async () => {
-    server.use(http.get(read, () => HttpResponse.json({ documents })));
-    renderDashboard(<LegalDocuments />);
-    await userEvent.click(await screen.findByText('Historique des documents'));
-    expect(await screen.findByText(/ne donne pas accès/)).toBeVisible();
-    expect(await screen.findAllByText('Mode strict · Non communiqué')).toHaveLength(4);
-  });
-
-  it('does not invoke a history reader for an ordinary admin', () => {
-    const load = vi.fn();
-    legalCapabilities.history = load;
+  it('does not request the catalogue or either history for an ordinary admin', () => {
+    const load = vi.fn(() => HttpResponse.json({}));
+    server.use(http.get(read, load), http.get(publications, load), http.get(changes, load));
     renderDashboard(<LegalDocuments />, { session: { ...adminSession, role: 'admin' } });
     expect(screen.queryByText('Historique des documents')).toBeNull();
+    expect(screen.queryByText('Modifier le mode strict')).toBeNull();
     expect(load).not.toHaveBeenCalled();
   });
 
-  it('paginates distinct event types without filling in missing dates or actors', async () => {
-    server.use(http.get(read, () => HttpResponse.json({ documents: documents.map(d => ({ ...d, require_explicit: true })) })));
-    const base = { document: 'location_consent', version: 'v1' } as const;
-    const entries: LegalEvent[] = [
-      { ...base, kind: 'reservation', id: 'a' },
-      { ...base, kind: 'publication', id: 'b', previous: null, date: null, at: null, actor: null, reference: 'R1' },
-      { ...base, kind: 'correction', id: 'c', previousReference: 'R1', reference: 'R2', actor: 'admin-id', at: null },
-    ];
-    const load = vi.fn(async (cursor?: string) => cursor
-      ? { items: entries.slice(1), nextCursor: null }
-      : { items: entries.slice(0, 1), nextCursor: 'next' });
-    legalCapabilities.history = load;
+  it('loads the two HTTP histories independently with opaque cursors and nullable metadata', async () => {
+    const cursors = ['20260910093045123456:terms_of_service_acceptance:v1', correction.id];
+    const seen: Array<[number, string | null, string | null]> = [];
+    server.use(...[publications, changes].map((url, index) => http.get(url, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const cursor = params.get('cursor');
+      seen.push([index, params.get('limit'), cursor]);
+      const first = index === 0 ? publication : correction;
+      const second = index === 0
+        ? { ...publication, document_version: 'v0', review_reference: 'Initial' }
+        : { ...correction, id: '00000000-0000-7000-8000-000000000000', changed_by: null, review_reference: 'Earlier' };
+      return HttpResponse.json({ items: [cursor ? second : first], next_cursor: cursor ? null : cursors[index] });
+    })));
     renderDashboard(<LegalDocuments />);
-    expect(await screen.findAllByText('Mode strict · Activé')).toHaveLength(4);
     await userEvent.click(screen.getByText('Historique des documents'));
-    expect(await screen.findByText(/Version historique réservée/)).toBeVisible();
-    expect(screen.queryByText(/Date de publication/)).toBeNull();
-    await userEvent.click(screen.getByText('Charger la suite'));
-    expect(await screen.findByText(/Correction de référence/)).toBeVisible();
-    expect(screen.getByText('Date de publication · —')).toBeVisible();
-    expect(screen.getByText(/Administrateur · admin-id/)).toBeVisible();
-    expect(load).toHaveBeenLastCalledWith('next', expect.anything());
+    const pubs = within(screen.getByRole('region', { name: 'Publications' }));
+    const refs = within(screen.getByRole('region', { name: 'Corrections de références' }));
+    expect(await pubs.findByText('Version précédente · —')).toBeVisible();
+    expect(pubs.getByText('Administrateur · —')).toBeVisible();
+    expect(pubs.getByText('Date du document · —')).toBeVisible();
+    expect(pubs.getByText('Référence de validation juridique · —')).toBeVisible();
+    expect(await refs.findByText('Référence précédente · —')).toBeVisible();
+    expect(refs.getByText('Administrateur · ' + adminSession.user_id)).toBeVisible();
+    await userEvent.click(pubs.getByText('Charger la suite'));
+    expect(await pubs.findByText(/Initial$/)).toBeVisible();
+    expect(refs.queryByText(/Earlier$/)).toBeNull();
+    await userEvent.click(refs.getByText('Charger la suite'));
+    expect(await refs.findByText(/Earlier$/)).toBeVisible();
+    expect(seen).toEqual([[0, '20', null], [1, '20', null], [0, '20', cursors[0]], [1, '20', cursors[1]]]);
+    await userEvent.click(pubs.getByText('Actualiser'));
+    await waitFor(() => expect(seen.at(-1)).toEqual([0, '20', null]));
+    expect(refs.getByText(/Earlier$/)).toBeVisible();
   });
 
-  it('shows an empty result only after a successful read and handles a failed refresh', async () => {
-    server.use(http.get(read, () => HttpResponse.json({ documents })));
-    legalCapabilities.history = vi.fn().mockResolvedValueOnce({ items: [], nextCursor: null }).mockRejectedValueOnce(new Error());
+  it('rejects invalid rows and missing cursors, distinguishes an empty history and a forbidden read', async () => {
+    server.use(
+      http.get(publications, () => HttpResponse.json({ items: [{ ...publication, published_at: null }], next_cursor: null }), { once: true }),
+      http.get(publications, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(changes, () => HttpResponse.json({ items: [correction] }), { once: true }),
+      http.get(changes, () => HttpResponse.json({ error: { code: 'admin_action_forbidden' } }, { status: 403 })),
+    );
     renderDashboard(<LegalDocuments />);
     await userEvent.click(screen.getByText('Historique des documents'));
-    expect(await screen.findByText('Aucun événement enregistré.')).toBeVisible();
-    await userEvent.click(screen.getAllByText('Actualiser').at(-1)!);
-    expect(await screen.findByRole('alert')).toBeVisible();
-    expect(screen.queryByText('Aucun événement enregistré.')).toBeNull();
+    expect(await screen.findAllByText(/données de l’historique sont invalides/)).toHaveLength(2);
+    const pubs = within(screen.getByRole('region', { name: 'Publications' }));
+    const refs = within(screen.getByRole('region', { name: 'Corrections de références' }));
+    await userEvent.click(pubs.getByText('Actualiser'));
+    await userEvent.click(refs.getByText('Actualiser'));
+    expect(await pubs.findByText('Aucun événement enregistré.')).toBeVisible();
+    expect(await refs.findByText(/Votre rôle ne permet/)).toBeVisible();
+  });
+
+  it('restarts only the rejected history without reusing an invalid cursor', async () => {
+    const seen: Array<string | null> = [];
+    const corrections = vi.fn(() => HttpResponse.json({ items: [correction], next_cursor: null }));
+    server.use(http.get(changes, corrections), http.get(publications, ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      seen.push(cursor);
+      if (cursor) return HttpResponse.json({ error: { code: 'invalid_history_page' } }, { status: 400 });
+      return HttpResponse.json({ items: [publication], next_cursor: 'obsolete' });
+    }));
+    renderDashboard(<LegalDocuments />);
+    await userEvent.click(screen.getByText('Historique des documents'));
+    await userEvent.click(await screen.findByText('Charger la suite'));
+    await userEvent.click(await screen.findByText('Recharger depuis le début'));
+    await waitFor(() => expect(seen).toEqual([null, 'obsolete', null]));
+    expect(corrections).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the mode reason only for an unchanged edition and checks it again before submission', async () => {
+    const user = userEvent.setup();
+    const patch = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(http.get('http://localhost/api/admin/auth/session', () => HttpResponse.json(adminSession)),
+      http.patch(modeUrl, patch));
+    window.history.replaceState({}, '', '/legal-documents');
+    render(<App />);
+    await user.click((await screen.findAllByText('Modifier le mode strict'))[0]);
+    await user.type(screen.getByLabelText(/Motif obligatoire/), 'Private draft');
+    await user.click(screen.getByRole('checkbox'));
+    act(() => window.dispatchEvent(new Event('pagehide')));
+    expect(document.documentElement).toHaveAttribute('data-admin-hidden');
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('Private draft');
+    act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-admin-hidden'));
+    expect(screen.getByDisplayValue('Private draft')).toBeVisible();
+    server.use(http.get(read, () => HttpResponse.json({ documents: [{ ...documents[0], require_explicit: false }, ...documents.slice(1)] })));
+    await user.click(screen.getByRole('button', { name: 'Désactiver le mode strict' }));
+    expect(await screen.findByText(/brouillon a été supprimé/)).toBeVisible();
+    expect(screen.queryByDisplayValue('Private draft')).toBeNull();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('requires a valid reason, confirms disabling and refreshes after 204 (initial mode %s)', async initial => {
+    const user = userEvent.setup();
+    let strict = initial;
+    const bodies: unknown[] = [];
+    server.use(http.get(read, () => HttpResponse.json({ documents: [{ ...documents[0], require_explicit: strict }, ...documents.slice(1)] })),
+      http.patch(modeUrl, async ({ request }) => {
+        bodies.push(await request.json());
+        strict = !initial;
+        return new HttpResponse(null, { status: 204 });
+      }));
+    renderDashboard(<LegalDocuments />);
+    await user.click((await screen.findAllByText('Modifier le mode strict'))[0]);
+    const dialog = within(screen.getByRole('dialog'));
+    const field = dialog.getByLabelText(/Motif obligatoire/);
+    const submit = dialog.getByRole('button', { name: initial ? 'Désactiver le mode strict' : 'Activer le mode strict' });
+    for (const reason of ['ab', 'too\nlong', 'a'.repeat(1001)]) {
+      fireEvent.change(field, { target: { value: reason } });
+      expect(submit).toBeDisabled();
+    }
+    fireEvent.change(field, { target: { value: '  Test mobile  ' } });
+    if (initial) {
+      expect(submit).toBeDisabled();
+      await user.click(dialog.getByRole('checkbox'));
+      fireEvent.change(field, { target: { value: 'Test mobile' } });
+      expect(submit).toBeDisabled();
+      await user.click(dialog.getByRole('checkbox'));
+    } else expect(dialog.queryByRole('checkbox')).toBeNull();
+    await user.click(submit);
+    expect(await screen.findByText('Mode strict mis à jour.')).toBeVisible();
+    await waitFor(() => expect(within(screen.getAllByRole('article')[0]).getByText(initial ? 'Mode strict · Désactivé' : 'Mode strict · Activé')).toBeVisible());
+    expect(bodies).toEqual([{ consent_type: documents[0].consent_type, expected_version: 'v1',
+      expected_require_explicit: initial, require_explicit: !initial, reason: 'Test mobile', ...(initial ? { confirm_disable: true } : {}) }]);
+  });
+
+  it.each(['legal_document_version_conflict', 'legal_explicit_mode_conflict'])('reloads and discards the previous confirmation on %s', async code => {
+    const user = userEvent.setup();
+    const patch = vi.fn(() => {
+      server.use(http.get(read, () => HttpResponse.json({ documents: [{ ...documents[0], required_document_version: 'v2' }, ...documents.slice(1)] })));
+      return HttpResponse.json({ error: { code } }, { status: 409 });
+    });
+    server.use(http.patch(modeUrl, patch));
+    renderDashboard(<LegalDocuments />);
+    await user.click((await screen.findAllByText('Modifier le mode strict'))[0]);
+    await user.type(screen.getByLabelText(/Motif obligatoire/), 'Test');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Désactiver le mode strict' }));
+    expect(await screen.findByText(/La version ou le mode a changé/)).toBeVisible();
+    expect(await screen.findByText('Version actuelle · v2')).toBeVisible();
+    await user.click(screen.getAllByText('Modifier le mode strict')[0]);
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByLabelText(/Motif obligatoire/)).toHaveValue('');
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[401, /Reconnectez-vous/], [200, /Modification non confirmée/]] as const)('does not claim success or retry on %i', async (status, message) => {
+    const patch = vi.fn(() => HttpResponse.json({ error: { code: 'admin_reauthentication_required' } }, { status }));
+    server.use(http.patch(modeUrl, patch));
+    renderDashboard(<LegalDocuments />);
+    await userEvent.click((await screen.findAllByText('Modifier le mode strict'))[0]);
+    await userEvent.type(screen.getByLabelText(/Motif obligatoire/), 'Test');
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Désactiver le mode strict' }));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByText('Mode strict mis à jour.')).toBeNull();
+    expect(patch).toHaveBeenCalledTimes(1);
+    if (status === 401) expect(screen.getByRole('link')).toHaveAttribute('href', '/login');
   });
 
   it.each(['same', 'account', 'role', 'reauthenticated', 'expired', 'changed'] as const)('checks the suspended draft on %s', async mode => {
@@ -268,7 +397,7 @@ describe('legal history and session boundary', () => {
     if (mode === 'reauthenticated') session = { ...adminSession, authenticated_at: new Date().toISOString() };
     if (mode === 'role') session = { ...adminSession, role: 'admin' };
     if (mode === 'changed') version = 'v2';
-    await user.click(await screen.findByRole('button', { name: 'Reprendre la session' }));
+    act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-admin-hidden'));
     if (mode === 'same') {
       expect(screen.getByDisplayValue('private-reference')).toBeVisible();

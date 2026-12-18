@@ -42,7 +42,8 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && error.response.data?.error?.code === 'admin_session_invalid'
       && !isPublicAdminAuthentication(path) && path !== '/admin/auth/logout') {
       notifyAdminSessionExpired();
-    } else if (['post', 'patch', 'put', 'delete'].includes(config.method ?? '')
+    } else if (path !== '/admin/auth/session/activity'
+      && ['post', 'patch', 'put', 'delete'].includes(config.method ?? '')
       && !isPublicAdminAuthentication(path) && path !== '/admin/auth/logout'
       && (!error.response || error.response.status >= 500 || error.response.status === 408)) {
       // The write may have committed. Re-read rather than replay it.
@@ -62,6 +63,8 @@ const apiErrorMessages = (): Readonly<Record<string, string>> => ({
   invalid_admin_request_origin: t("errors.theDashboardOriginDoesNotMatchTheOneConfigured"),
   required_consent_missing: t('identityCorrection.consentMissing'),
   finance_report_conflict: t('storeBilling.conflict'),
+  invalid_history_page: t('legal.invalidCursor'),
+  legal_explicit_mode_conflict: t('legal.modeConflict'),
   legal_review_reference_conflict: t('legal.reviewConflict'),
   legal_document_version_conflict: t('legal.conflict'),
   legal_document_version_reused: t('legal.reused'),
@@ -80,6 +83,9 @@ export function errorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiErrorBody>(error)) {
     if (!error.response) return t("errors.theServerIsTemporarilyUnreachable");
     const code = error.response.data?.error?.code;
+    if (error.response.status === 403 && error.config?.url?.startsWith('/admin/legal/documents')) {
+      return t('legal.forbidden');
+    }
     if (code) return Object.hasOwn(apiErrorMessages(), code)
       ? apiErrorMessages()[code]
       : t("errors.theRequestFailedValue", { value0: code });

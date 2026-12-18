@@ -87,11 +87,18 @@ test('conceals an open legal editor and keeps it only until the session is locke
   const documents = [
     'terms_of_service_acceptance', 'privacy_notice_acknowledgement', 'sensitive_data_consent', 'location_consent',
   ].map(consent_type => ({
-    consent_type, required_document_version: 'v1', review_reference: null, document_date: null,
+    consent_type, require_explicit: true, required_document_version: 'v1', review_reference: null, document_date: null,
     document_language: 'fr', document_url: 'https://example.org/' + consent_type,
   }));
   let checks = 0;
+  let renewals = 0;
   await page.route('**/api/admin/**', route => {
+    if (route.request().url().endsWith('/auth/session/activity')) {
+      renewals++;
+      expect(route.request().method()).toBe('POST');
+      expect(route.request().postData()).toBeNull();
+      return route.fulfill({ json: adminSession });
+    }
     if (route.request().url().endsWith('/auth/session')) {
       checks++;
       return route.fulfill({ json: adminSession });
@@ -102,13 +109,15 @@ test('conceals an open legal editor and keeps it only until the session is locke
   await page.goto('/legal-documents');
   await page.getByText('Changer la version').first().click();
   const field = page.getByLabel('Nouvelle version');
-  await field.fill('draft-version');
+  await field.pressSequentially('draft-version');
+  await expect.poll(() => renewals).toBe(1);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   await expect(field).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await page.getByRole('button', { name: 'Reprendre la session' }).click();
+  await expect.poll(() => checks).toBeGreaterThan(1);
   await expect(field).toBeVisible();
   await expect(field).toHaveValue('draft-version');
+  expect(renewals).toBe(1);
   await page.evaluate(() => localStorage.setItem('histae.session.activity', String(Date.now() - 16 * 60_000)));
   const before = checks;
   await page.reload();
@@ -117,4 +126,51 @@ test('conceals an open legal editor and keeps it only until the session is locke
   await page.goto('/legal-documents');
   await expect(page).toHaveURL(/\/login$/);
   expect(checks).toBe(before);
+});
+
+test('shares the activity limit between tabs and closes both after revocation', async ({ context, page }) => {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  let expires = now + 50_000;
+  let checks = 0;
+  let renewals = 0;
+  let revoked = false;
+  await context.route('**/api/admin/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth/session') || path.endsWith('/auth/session/activity')) {
+      if (revoked) return route.fulfill({ status: 401, json: { error: { code: 'admin_session_invalid' } } });
+      if (path.endsWith('/activity')) {
+        renewals++;
+        expires = now + 600_000;
+      } else checks++;
+      return route.fulfill({ json: { ...adminSession, expires_at: new Date(expires).toISOString() } });
+    }
+    if (path.endsWith('/sms-safety')) return route.fulfill({ json: smsSafety });
+    if (path.endsWith('/phone-blocklist')) return route.fulfill({ json: { entries: [], total: 0, ready: true, sources: [] } });
+    if (path.endsWith('/metrics')) return route.fulfill({ json: adminMetrics });
+    return route.fulfill({ status: 404 });
+  });
+  const title = { name: 'Vue d’ensemble' };
+  const other = await context.newPage();
+  await other.goto('/overview');
+  await expect(other.getByRole('heading', title)).toBeVisible();
+  await page.goto('/overview');
+  await expect(page.getByRole('heading', title)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown')));
+  expect(renewals).toBe(0);
+  await page.keyboard.press('Tab');
+  await expect.poll(() => renewals).toBe(1);
+  await other.keyboard.press('Tab');
+  const before = checks;
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => checks).toBeGreaterThan(before);
+  await expect(page.getByRole('heading', title)).toBeVisible();
+  await expect(other.getByRole('heading', title)).toBeVisible();
+  expect(renewals).toBe(1);
+  await other.keyboard.press('Tab');
+  await expect.poll(() => renewals).toBe(2);
+  revoked = true;
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(other).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login$/);
 });

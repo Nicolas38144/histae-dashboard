@@ -1,6 +1,7 @@
 import { LegalHistory } from '../features/legal/LegalHistory';
 import { useDraftGuard } from '../auth/drafts';
 import { useState } from 'react';
+import { isAxiosError } from 'axios';
 import { useOutletContext } from 'react-router-dom';
 import { OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
 import {
@@ -8,7 +9,10 @@ import {
   FormControlLabel, Link, Paper, Stack, TextField, Typography,
 } from '@mui/material';
 import { errorMessage } from '../api/client';
-import { getLegalDocuments, publishDocument, updateReviewReference, validDocumentDate, validReviewReference, type LegalDocument } from '../api/legal-documents';
+import {
+  changeExplicitMode, getLegalDocuments, publishDocument, updateReviewReference,
+  validDocumentDate, validModeReason, validReviewReference, type LegalDocument,
+} from '../api/legal-documents';
 import type { AdminSession } from '../api/types';
 import { AsyncState } from '../components/AsyncState';
 import { PageHeader } from '../components/PageHeader';
@@ -35,17 +39,30 @@ function currentVersion(doc: LegalDocument) {
 
 function Catalog() {
   const { data, loading, error, reload } = useAsyncData(getLegalDocuments);
-  const [selected, select] = useState<{ doc: LegalDocument; action: 'publish' | 'review' } | null>(null);
+  const [selected, select] = useState<{ doc: LegalDocument; action: 'publish' | 'review' | 'mode' } | null>(null);
+  const [revision, refreshHistory] = useState(0);
+  const [conflict, setConflict] = useState(false);
   const { showNotification } = useNotification();
+  function reloadAll() {
+    reload();
+    refreshHistory(n => n + 1);
+  }
   function saved() {
-    showNotification(t(selected?.action === 'review' ? 'legal.reviewSuccess' : 'legal.success'), 'success');
+    showNotification(t(selected?.action === 'mode' ? 'legal.modeSuccess'
+      : selected?.action === 'review' ? 'legal.reviewSuccess' : 'legal.success'), 'success');
     select(null);
+    reloadAll();
+  }
+  function reconfirm() {
+    select(null);
+    setConflict(true);
     reload();
   }
   return (
     <>
       <PageHeader title={t('legal.title')} description={t('legal.description')}
-        actions={<Button startIcon={<RefreshOutlined />} disabled={loading} onClick={reload}>{t('common.refresh')}</Button>} />
+        actions={<Button startIcon={<RefreshOutlined />} disabled={loading} onClick={reloadAll}>{t('common.refresh')}</Button>} />
+      {conflict && <Alert severity="warning" onClose={() => setConflict(false)} sx={{ mb: 2 }}>{t('legal.modeConflict')}</Alert>}
       <AsyncState loading={loading} error={error} onRetry={reload} />
       {!loading && !error && data?.some(doc => doc.required_document_version === null) && (
         <Alert severity="warning" sx={{ mb: 2 }}>{t('legal.setup')}</Alert>
@@ -58,8 +75,9 @@ function Catalog() {
               <Box sx={{ mt: 'auto', overflowWrap: 'anywhere' }}>
                 <Typography>{currentVersion(doc)}</Typography>
                 {doc.document_date && <Typography color="text.secondary">{formatDateOnly(doc.document_date)}</Typography>}
-                <Typography color="text.secondary">{t('legal.strict')} {t('common.separator')} {t(doc.require_explicit === undefined
-                  ? 'legal.unknown' : doc.require_explicit ? 'legal.enabled' : 'legal.disabled')}</Typography>
+                {doc.required_document_version !== null && <Typography color="text.secondary">
+                  {t('legal.strict')} {t('common.separator')} {t(doc.require_explicit ? 'legal.enabled' : 'legal.disabled')}
+                </Typography>}
                 {doc.review_reference && <Typography color="text.secondary">
                   {t('legal.currentReview', { reference: doc.review_reference })}
                 </Typography>}
@@ -68,16 +86,18 @@ function Catalog() {
                 <Link href={doc.document_url} target="_blank" rel="noopener noreferrer" underline="hover">
                   {t('legal.open', { language: doc.document_language.toUpperCase() })} <OpenInNewOutlined sx={{ fontSize: 16, verticalAlign: 'middle' }} />
                 </Link>
-                {doc.required_document_version !== null && (
+                {doc.required_document_version !== null && <>
                   <Button onClick={() => select({ doc, action: 'review' })}>{t('legal.editReview')}</Button>
-                )}
+                  <Button onClick={() => { setConflict(false); select({ doc, action: 'mode' }); }}>{t('legal.editMode')}</Button>
+                </>}
                 <Button variant="outlined" onClick={() => select({ doc, action: 'publish' })}>{t(doc.required_document_version === null ? 'legal.initialize' : 'legal.change')}</Button>
               </Stack>
             </Paper>
           ))}
         </Box>
       )}
-      <LegalHistory />
+      <LegalHistory revision={revision} />
+      {selected?.action === 'mode' && <ModeDialog doc={selected.doc} close={() => select(null)} saved={saved} reconfirm={reconfirm} />}
       {selected?.action === 'publish' && <PublishDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
       {selected?.action === 'review' && <ReviewDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
     </>
@@ -90,14 +110,69 @@ interface DialogProps {
   saved: () => void;
 }
 
-function useEditionGuard(doc: LegalDocument) {
+function useEditionGuard(doc: LegalDocument, alwaysCheck = false) {
   return useDraftGuard(true, async () => {
     const current = (await getLegalDocuments()).find(row => row.consent_type === doc.consent_type);
     return current?.required_document_version === doc.required_document_version
       && current.require_explicit === doc.require_explicit
       && current.review_reference === doc.review_reference && current.document_date === doc.document_date
       && current.document_url === doc.document_url && current.document_language === doc.document_language;
-  });
+  }, { alwaysCheck });
+}
+
+function ModeDialog({ doc, close, saved, reconfirm }: DialogProps & { reconfirm: () => void }) {
+  const [reason, setReason] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const validate = useEditionGuard(doc, true);
+  const disabling = doc.require_explicit;
+  const valid = validModeReason(reason);
+  const needsLogin = isAxiosError(failure) && failure.response?.data?.error?.code === 'admin_reauthentication_required';
+  const disabled = !valid || saving || needsLogin || (disabling && !confirmed);
+  const action = t(disabling ? 'legal.disableMode' : 'legal.enableMode');
+  async function submit() {
+    if (disabled) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      await validate();
+      await changeExplicitMode(doc, reason, confirmed);
+      saved();
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 409) {
+        reconfirm();
+        return;
+      }
+      setConfirmed(false);
+      setFailure(error);
+      setSaving(false);
+    }
+  }
+  return <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : close} aria-labelledby="mode-title">
+    <DialogTitle id="mode-title">{action}</DialogTitle>
+    <DialogContent>
+      <Stack spacing={2} sx={{ pt: 1 }}>
+        <Typography fontWeight={600}>{domainLabel(doc.consent_type)}</Typography>
+        <Typography>{currentVersion(doc)}</Typography>
+        <Alert severity={disabling ? 'warning' : 'info'}>{t(disabling ? 'legal.disableInfo' : 'legal.enableInfo')}</Alert>
+        <TextField autoFocus required multiline minRows={2} label={t('common.requiredReason')} value={reason}
+          helperText={t('legal.modeReason')} error={!!reason && !valid} disabled={saving || needsLogin}
+          onChange={event => { setReason(event.target.value); setConfirmed(false); setFailure(null); }} />
+        {disabling && <FormControlLabel label={t('legal.confirmDisable')} control={
+          <Checkbox checked={confirmed} disabled={!valid || saving || needsLogin} onChange={event => setConfirmed(event.target.checked)} />
+        } />}
+        {failure != null && <Alert severity="error">
+          {errorMessage(failure)}
+          {needsLogin && <Box><Link href="/login">{t('login.signInWithAPasskey')}</Link></Box>}
+        </Alert>}
+      </Stack>
+    </DialogContent>
+    <DialogActions>
+      <Button disabled={saving} onClick={close}>{t('common.cancel')}</Button>
+      <Button variant="contained" color={disabling ? 'error' : 'primary'} disabled={disabled} onClick={submit}>{action}</Button>
+    </DialogActions>
+  </Dialog>;
 }
 
 function ReviewDialog({ doc, close, saved }: DialogProps) {

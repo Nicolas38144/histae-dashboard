@@ -31,7 +31,7 @@ payante encore valide continue de déterminer les droits après le retrait de l�
 
 Dans **Modération → Documents légaux**, le superadmin consulte les quatre textes proposés par
 `GET /api/admin/legal/documents` dans la langue du dashboard. Le lien indique la langue réellement disponible.
-La publication et la correction exigent une authentification récente par clé d’accès.
+La publication, la correction et le changement de mode exigent une authentification récente par clé d’accès.
 
 ### Corriger uniquement la référence juridique
 
@@ -61,12 +61,28 @@ correspondantes. Les anciennes preuves sont conservées.
 Le dashboard envoie le type, la version affichée, la nouvelle version, sa date et la référence de validation à
 `PATCH /api/admin/legal/documents`. En cas de conflit, actualiser la liste avant de décider à nouveau.
 
-Le superadmin peut ouvrir **Historique des documents**. Tant que l’API ne fournit pas de lecture sécurisée,
-le dashboard signale cette indisponibilité. Une version réservée ne prouve aucune publication. Les informations
-manquantes restent inconnues. Le mode strict apparaît comme non communiqué si le catalogue l’omet.
-La modification de ce mode attend une commande dédiée de l’API.
 Pour une première publication, la version attendue est nulle. Il faut publier les quatre documents pour ouvrir
 le catalogue public. Une ancienne édition peut ne pas avoir de référence connue. Pour corriger un texte déjà publié, lui attribuer une nouvelle version.
+
+### Consulter les historiques
+
+Ouvrir **Historique des documents** pour consulter séparément les publications effectives et les corrections
+de références. La référence d’origine figure dans les publications. Les réservations sans publication sont
+exclues par le serveur. Un tiret indique une valeur inconnue. Chaque liste possède son propre bouton
+**Actualiser** et sa propre pagination de 20 éléments. Si un curseur est refusé, choisir **Recharger depuis le début**
+dans la liste concernée. Les références et les identifiants des auteurs restent internes.
+
+### Modifier le mode strict
+
+Une première publication impose la confirmation explicite de la version. Une republication conserve le mode
+existant. Sur une édition publiée, choisir **Modifier le mode strict**. Vérifier la version et les conséquences
+sur les clients mobiles. Saisir un motif de 3 à 1 000 caractères sans caractère de contrôle. Pour désactiver
+le mode, cocher également la confirmation distincte. Modifier le motif efface cette confirmation.
+
+Le dashboard relit la ressource et transmet le mode et la version attendus. L’API journalise l’opération sans
+republier ni convertir les preuves. Seul un retour 204 confirme le changement. En cas de conflit, examiner
+le catalogue actualisé et confirmer à nouveau. Si une authentification récente est requise, utiliser la passkey
+et recommencer la décision dans la nouvelle session. Aucune soumission automatique.
 
 ## Signalements et modération
 

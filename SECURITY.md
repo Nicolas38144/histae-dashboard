@@ -22,22 +22,29 @@ réglable par `ADMIN_RECENT_AUTH_TTL` et vaut 10 minutes par défaut. Dans ce ca
 reconnecter avec une clé d’accès avant de reprendre l’action. Les durées d’inactivité et de validité absolue du
 cookie côté API sont distinctes du verrou local.
 
-Le dashboard consulte la session au chargement d’une page privée déverrouillée. La route actuelle
-`GET /api/admin/auth/session` prolonge le délai serveur. Elle reste donc exclue des vérifications
-automatiques. Au retour au premier plan, choisir **Reprendre la session**. Les données restent masquées
-en cas de panne réseau. Seule une lecture passive fournie par l’API pourra activer la vérification périodique
-toutes les 60 secondes. Les écrans SMS et facturation disposent d’une actualisation manuelle.
+Avec l’API Rust `0ba1b42` et la migration 009, `GET /api/admin/auth/session` est passif.
+Le dashboard vérifie la session au chargement, au retour au premier plan et toutes les 60 secondes
+dans un onglet visible. En cas de panne réseau, les données restent masquées jusqu’à vérification.
+Le retour en ligne relance la lecture. **Reprendre la session** permet de réessayer manuellement.
+
+Seuls les événements de saisie, de pointage, de défilement ou de toucher reconnus par le navigateur
+comme authentiques, dans un onglet visible et déverrouillé, peuvent entraîner un
+`POST /api/admin/auth/session/activity` sans corps. Les onglets limitent ces appels à un par minute.
+Le minuteur, le focus et la reprise passive ne renouvellent rien. L’API borne `expires_at` par l’échéance
+absolue. Une activité ne renouvelle pas l’ancienneté de la preuve WebAuthn.
 
 Le verrouillage intervient après 15 minutes sans interaction ou à l’échéance annoncée par le serveur si elle
 est plus proche. Un rechargement conserve le verrou. Pour déverrouiller, utiliser WebAuthn. Les onglets
-partagent un repère de génération local et l’heure de dernière activité. Un changement de session annule
+partagent un repère local, l’heure de dernière activité et celle de la dernière tentative de renouvellement.
+BroadcastChannel transmet en mémoire les échéances confirmées entre onglets de la même session.
+Un changement de session annule
 les lectures, invalide les réponses tardives et vide les données en mémoire. Le proxy retire les
 `Set-Cookie` des réponses 401 pour éviter qu’un refus tardif efface un cookie plus récent.
 
 Pendant une suspension, le masque couvre aussi les dialogues. Seuls les écrans avec un éditeur enregistré
 peuvent rester montés. Avant la reprise, l’identité, la date d’authentification, le rôle et la ressource doivent
 correspondre. Une nouvelle lecture précède l’envoi du brouillon repris. Consulter les
-[limites du contrat API](docs/consolidation.md) avant déploiement.
+[contrôles de déploiement](docs/consolidation.md) avant mise en service.
 
 Lors d’une déconnexion, les données privées disparaissent avant la réponse de `POST /api/admin/auth/logout`. En
 cas d’échec, l’écran affiche un avertissement et permet de refaire la déconnexion. Tant que l’API n’a pas
@@ -80,8 +87,8 @@ Les règles de motif et de visibilité dépendent de l’action, notamment pour 
 administratif. Les champs de réponse publique et d’échange sont destinés à la personne concernée.
 
 `localStorage` conserve le thème (`histae_theme`), la langue (`histae_locale`) et les hypothèses numériques de
-simulation avec le réglage Apple (`histae_forecast`), ainsi que deux valeurs sans pouvoir d’authentification
-(`histae.session.epoch` et `histae.session.activity`). Le dashboard efface les anciennes clés de session
+simulation avec le réglage Apple (`histae_forecast`), ainsi que trois valeurs sans pouvoir d’authentification
+(`histae.session.epoch`, `histae.session.activity` et `histae.session.renewal`). Le dashboard efface les anciennes clés de session
 présentes dans le stockage navigateur. Le cache de prénoms est limité à 1 000 entrées en mémoire. Un prénom
 expire après cinq minutes et l’absence de prénom après 30 secondes.
 

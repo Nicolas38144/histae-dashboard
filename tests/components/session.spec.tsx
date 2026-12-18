@@ -13,8 +13,7 @@ import { adminSession } from '../fixtures';
 vi.mock('../../src/pages/Overview', () => ({ default: () => <p>Sensitive account fixture</p> }));
 
 it('redirects to login when a periodic session request returns 401', async () => {
-  const passive = vi.fn((signal: AbortSignal) => auth.getAdminSession(signal));
-  auth.sessionChecks.passive = passive;
+  const passive = vi.spyOn(auth.sessionChecks, 'passive');
   let valid = true;
   server.use(http.get('http://localhost/api/admin/auth/session', () => valid
     ? HttpResponse.json(adminSession)
@@ -31,8 +30,7 @@ it('redirects to login when a periodic session request returns 401', async () =>
     expect(window.location.pathname).toBe('/login');
     expect(screen.queryByText('Sensitive account fixture')).not.toBeInTheDocument();
   } finally {
-    expect(passive).toHaveBeenCalledTimes(1);
-    delete auth.sessionChecks.passive;
+    expect(passive).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
   }
 });
@@ -40,7 +38,7 @@ it('redirects to login when a periodic session request returns 401', async () =>
 it('keeps a revoked session invalid when an older session check completes in the same batch', async () => {
   let resolve!: (value: typeof adminSession) => void;
   const pending = new Promise<typeof adminSession>((done) => { resolve = done; });
-  const getSession = vi.spyOn(auth, 'getAdminSession').mockReturnValue(pending);
+  const getSession = vi.spyOn(auth.sessionChecks, 'passive').mockReturnValue(pending);
   localStorage.setItem('auth_token', 'legacy-fixture');
   sessionStorage.setItem('histae_admin_access_token', 'legacy-fixture');
   window.history.replaceState({}, '', '/overview');
@@ -60,7 +58,7 @@ it('keeps a revoked session invalid when an older session check completes in the
 
 it('clears the view before logout completes and reports a server failure on the login screen', async () => {
   const user = userEvent.setup();
-  vi.spyOn(auth, 'getAdminSession').mockResolvedValue(adminSession);
+  vi.spyOn(auth.sessionChecks, 'passive').mockResolvedValue(adminSession);
   let finish!: () => void;
   const pending = new Promise<void>((resolve) => { finish = resolve; });
   let requests = 0;

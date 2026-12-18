@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { getAdminSession, sessionChecks, type SessionReader } from '../api/auth';
+import { sessionChecks } from '../api/auth';
 import type { AdminSession } from '../api/types';
 import { clearUserNames } from '../utils/userNames';
 import { STALE_DRAFT_EVENT } from './drafts';
 import {
-  ADMIN_SESSION_EXPIRED_EVENT, clearLegacySessions, notifyAdminSessionExpired,
-  recordActivity, remainingSessionTime, restoreLocalDeadline, rotateGeneration,
+  ADMIN_SESSION_EXPIRED_EVENT, browserSessionMarker, clearLegacySessions, notifyAdminSessionExpired,
+  onHumanActivity, recordActivity, remainingSessionTime, restoreLocalDeadline, rotateGeneration,
   sessionGeneration, setServerDeadline, syncSession, UNCERTAIN_MUTATION_EVENT,
 } from './session';
 
@@ -37,13 +37,16 @@ export function useAdminSession() {
     let active = true;
     let closed = false;
     let suspended = false;
+    let retryOffline = false;
     let pending: AbortController | undefined;
+    let inputDuringCheck = false;
     let deadline: number;
     let lastInput = 0;
     clearLegacySessions();
     clearUserNames();
 
     const cancel = () => {
+      inputDuringCheck = false;
       pending?.abort();
       pending = undefined;
     };
@@ -61,6 +64,17 @@ export function useAdminSession() {
       window.clearTimeout(deadline);
       if (valid()) deadline = window.setTimeout(schedule, Math.max(1, remainingSessionTime()));
     };
+    // A background tab must not lock every tab at the old, pre-renewal deadline.
+    // Only share confirmed deadlines in memory. A message never unlocks the UI.
+    const channel = window.BroadcastChannel ? new BroadcastChannel('histae-admin-renewal') : null;
+    if (channel) channel.onmessage = ({ data }) => {
+      if (!owner || !valid() || data?.marker !== browserSessionMarker()
+        || data.authenticatedAt !== owner.authenticated_at || typeof data.expiresAt !== 'string'
+        || !(Date.parse(data.expiresAt) > Date.parse(owner.expires_at))) return;
+      owner = { ...owner, expires_at: data.expiresAt };
+      setServerDeadline(owner.expires_at);
+      schedule();
+    };
     const discard = (message?: Warning) => {
       checks.clear();
       clearUserNames();
@@ -77,23 +91,27 @@ export function useAdminSession() {
       // Runs synchronously, including for portals, before a bfcache snapshot.
       document.documentElement.setAttribute('data-admin-hidden', '');
       suspended = true;
+      retryOffline = phase === 'offline';
       clearUserNames();
       cancel();
       if (!checks.size) setSession(null);
       setPhase(phase);
     };
-    const verify = async (reader: SessionReader) => {
-      if (!valid() || pending || document.visibilityState === 'hidden') return;
+    const canRenew = () => active && !closed && !suspended && !!owner && !pending;
+    const renew = () => onHumanActivity(() => void verify('activity'), canRenew);
+    const verify = async (kind: keyof typeof sessionChecks = 'passive') => {
+      if (!valid() || pending || document.visibilityState !== 'visible') return;
       const controller = new AbortController();
       pending = controller;
       const generation = sessionGeneration();
       const current = () => !controller.signal.aborted && generation === sessionGeneration() && valid();
       if (suspended) setPhase('checking');
       try {
-        const value = await reader(controller.signal);
+        const value = await sessionChecks[kind](controller.signal);
         if (!current()) return;
-        if (!value?.user_id || !['admin', 'superadmin'].includes(value.role)
-          || !Number.isFinite(Date.parse(value.authenticated_at))) {
+        if (typeof value?.user_id !== 'string' || !value.user_id || !['admin', 'superadmin'].includes(value.role)
+          || typeof value.authenticated_at !== 'string' || !Number.isFinite(Date.parse(value.authenticated_at))
+          || typeof value.expires_at !== 'string') {
           notifyAdminSessionExpired();
           return;
         }
@@ -101,6 +119,7 @@ export function useAdminSession() {
         if (!valid()) return;
         schedule();
         if (owner && !sameOwner(owner, value)) {
+          inputDuringCheck = false;
           rotateGeneration();
           discard();
         } else if (suspended && checks.size) {
@@ -108,8 +127,14 @@ export function useAdminSession() {
           if (!current()) return;
           if (!results.every(Boolean)) discard('session.stale');
         }
+        if (kind === 'activity' && owner && sameOwner(owner, value)) {
+          channel?.postMessage({
+            marker: browserSessionMarker(), authenticatedAt: value.authenticated_at, expiresAt: value.expires_at,
+          });
+        }
         owner = value;
         suspended = false;
+        retryOffline = false;
         setSession(value);
         setPhase('active');
       } catch (reason) {
@@ -118,27 +143,30 @@ export function useAdminSession() {
           conceal('offline');
         } else notifyAdminSessionExpired();
       } finally {
-        if (pending === controller) pending = undefined;
+        if (pending === controller) {
+          pending = undefined;
+          if (inputDuringCheck && kind === 'passive' && current()) renew();
+          inputDuringCheck = false;
+        }
       }
     };
     const activity = (event: Event) => {
-      if (!valid() || document.visibilityState === 'hidden' || suspended || !owner || !event.isTrusted) return;
+      if (!valid() || !event.isTrusted || document.visibilityState !== 'visible' || suspended || !owner) return;
       if (Date.now() - lastInput < 1000) return;
       lastInput = Date.now();
       recordActivity();
+      if (pending) inputDuringCheck = true;
+      else renew();
     };
     resume.current = () => {
-      if (valid() && suspended && !pending) {
-        recordActivity();
-        void verify(getAdminSession);
-      }
+      if (suspended) void verify();
     };
     const hide = () => conceal();
     const offline = () => conceal('offline');
     const foreground = () => {
       if (!valid()) return;
       if (!suspended) conceal();
-      if (sessionChecks.passive) void verify(sessionChecks.passive);
+      void verify();
     };
     const visibility = () => document.visibilityState === 'hidden' ? hide() : foreground();
     const restored = (event: PageTransitionEvent) => { if (event.persisted) foreground(); };
@@ -157,14 +185,15 @@ export function useAdminSession() {
     else {
       schedule();
       if (document.visibilityState === 'hidden') hide();
-      else void verify(getAdminSession);
+      else void verify();
     }
     const interval = window.setInterval(() => {
-      if (valid() && !suspended && sessionChecks.passive) void verify(sessionChecks.passive);
+      if (!suspended || (retryOffline && navigator.onLine)) void verify();
     }, ADMIN_SESSION_CHECK_INTERVAL_MS);
 
     return () => {
       active = false;
+      channel?.close();
       cancel();
       window.clearTimeout(deadline);
       window.clearInterval(interval);

@@ -17,7 +17,7 @@ async function validateResource(check: Check) {
 
 // Only an open, explicitly registered editor can survive a suspension.
 // Its original resource must still match on resume and at submission.
-export function useDraftGuard(active: boolean, check: Check) {
+export function useDraftGuard(active: boolean, check: Check, { alwaysCheck = false } = {}) {
   const checks = useContext(DraftChecks);
   const resumed = useRef(false);
   const owner = useRef(sessionGeneration());
@@ -41,7 +41,7 @@ export function useDraftGuard(active: boolean, check: Check) {
   };
   return async () => {
     assertActive();
-    if (!resumed.current) return;
+    if (!alwaysCheck && !resumed.current) return;
     const valid = await validateResource(check);
     assertActive();
     if (!valid) {

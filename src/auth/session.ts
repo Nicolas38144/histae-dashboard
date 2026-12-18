@@ -4,6 +4,8 @@ export const UNCERTAIN_MUTATION_EVENT = 'histae:mutation-uncertain';
 export const ADMIN_IDLE_TIMEOUT_MS = 15 * 60_000;
 const epochKey = 'histae.session.epoch';
 const activityKey = 'histae.session.activity';
+const renewalKey = 'histae.session.renewal';
+const renewalInterval = 60_000;
 
 // This value is a browser-local invalidation marker. It grants no access.
 const volatile = new Map<string, string>();
@@ -11,7 +13,7 @@ function read(key: string) {
   try { return volatile.get(key) ?? localStorage.getItem(key); }
   catch { return 'locked'; }
 }
-function write(key: typeof epochKey | typeof activityKey, value: string) {
+function write(key: typeof epochKey | typeof activityKey | typeof renewalKey, value: string) {
   try {
     localStorage.setItem(key, value);
     volatile.delete(key);
@@ -72,6 +74,24 @@ export function recordActivity() {
   write(activityKey, String(lastActivity));
 }
 
+// Claim the minute before sending, including when a network response is lost.
+// Never queue a renewal behind another tab or schedule a trailing timer.
+export function onHumanActivity(send: () => void, ready: () => boolean) {
+  const owner = generation;
+  const claim = () => {
+    if (owner !== generation || !ready() || document.visibilityState !== 'visible' || !syncSession()) return;
+    const now = Date.now();
+    const previous = Number(read(renewalKey));
+    if (previous > 0 && now - previous < renewalInterval) return;
+    write(renewalKey, String(now));
+    send();
+  };
+  if (!navigator.locks) return claim();
+  void navigator.locks.request('histae-admin-activity', { ifAvailable: true }, lock => {
+    if (lock) claim();
+  }).catch(() => { /* Keep the current deadline if coordination is unavailable. */ });
+}
+
 // Never replace a newer tab's marker with our own stale logout.
 export function notifyAdminSessionExpired(remote = false) {
   if (locked) return;
@@ -100,6 +120,8 @@ export function unlockAdminSession() {
   lastActivity = Date.now();
   serverDeadline = Infinity;
   epoch = crypto.randomUUID();
+  volatile.delete(renewalKey);
+  try { localStorage.removeItem(renewalKey); } catch { /* Storage may be disabled. */ }
   write(activityKey, String(lastActivity));
   write(epochKey, epoch);
   rotateGeneration();

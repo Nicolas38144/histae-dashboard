@@ -38,8 +38,9 @@ découvrable, la réutilise pour se connecter et vérifie que le stockage naviga
 et captures sont conservées en cas d’échec. La validation sur la cible couvre séparément le cookie réel,
 l’origine HTTPS, la vérification serveur et les clés physiques.
 
-Le second parcours vérifie aussi le masquage d’un dialogue juridique, la reprise de son brouillon et le
-verrouillage local après rechargement. La CI ne publie ni traces ni captures. Voir les
+Le second parcours vérifie aussi le masquage d’un dialogue juridique, la reprise passive de son brouillon et le
+verrouillage local après rechargement. Le troisième vérifie les interactions dans deux onglets, la limitation
+du POST d’activité, le GET périodique et la révocation. La CI ne publie ni traces ni captures. Voir les
 [contrôles obligatoires](docs/consolidation.md#protections-de-branche).
 
 ## Vérification de l’API locale

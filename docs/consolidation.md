@@ -1,61 +1,75 @@
 # Consolidation du dashboard Histae
 
-État du 18 décembre 2026. La revue porte sur le dashboard `c30aefb` et les sources locales de l’API Rust `19632a7`. Les changements concernent uniquement le dashboard.
+Le dashboard à partir de `f1cb367` utilise désormais les contrats du dépôt `histae-api-rust` au commit `0ba1b42` avec la migration PostgreSQL `009_authorization.sql`. Les références côté API sont `docs/api/admin-permissions.md`, `src/identity/admin/{http,pg}.rs`, `src/profiles/{publication,pg}.rs` et la migration 009.
 
 ## 1. État des cinq défauts
 
-| Défaut | État | Comportement livré |
+| Défaut | État côté dashboard | Contrôle principal |
 | --- | --- | --- |
-| DASH-01 | Partiel, contrat passif manquant | Verrou persistant, échéances locale et serveur, coordination des onglets et reprise explicite. Aucun appel périodique authentifié par défaut. |
-| DASH-02 | Implémenté côté client | Masquage immédiat, conservation en mémoire des éditeurs enregistrés et double vérification de leur ressource. |
-| DASH-03 | Implémenté côté client et proxy | Générations de requêtes, annulation des lectures, isolation des caches, traitement des réponses tardives et des écritures ambiguës. La garantie de bout en bout dépend du serveur. |
-| DASH-04 | Partiel, contrats de lecture et de modification manquants | Interface d’historique superadmin traduite en français, anglais, espagnol et italien. Indisponibilité explicite et mode strict inconnu si les informations manquent. |
-| DASH-05 | Workflow créé, exécution GitHub et Docker à confirmer | Trois contrôles indépendants. Aucun déploiement automatique. |
+| DASH-01 | Raccordé | Lecture passive, activité sur interaction, échéances et coordination des onglets |
+| DASH-02 | Préservé et étendu au mode strict | Brouillons vérifiés en mémoire et masquage immédiat |
+| DASH-03 | Préservé | Isolation par génération, annulation des lectures et rejet des réponses tardives |
+| DASH-04 | Raccordé | Deux historiques superadmin et modification du mode strict dans les quatre langues |
+| DASH-05 | Préservé | Workflow GitHub Actions inchangé, sans publication automatique |
 
-## 2. Corrections et fonctionnement
+## 2. Sessions et confidentialité
 
-La limite locale de quinze minutes tient compte des interactions réelles entre onglets. Un minuteur, un événement synthétique, un retour au premier plan ou une vérification passive ne constituent pas une activité. La date d’expiration communiquée par l’API borne cette durée. Le stockage navigateur contient seulement deux nouvelles valeurs, un repère local aléatoire ou la valeur de verrouillage et un horodatage. Ces valeurs ne confèrent aucun droit. Un déverrouillage exige une cérémonie WebAuthn réussie.
+Le dashboard lance `GET /api/admin/auth/session` au chargement, au retour au premier plan et toutes les 60 secondes dans un onglet visible. La garde Rust effectue une consultation passive. Les vérifications ne modifient ni `last_seen_at` ni `idle_expires_at`.
 
-La perte de visibilité, la mise en cache de la page ou une interruption réseau masquent immédiatement la racine et les portails Material UI. À la reprise, le dashboard compare le compte, la date d’authentification, le rôle et la génération locale. Le changement de l’un de ces éléments détruit les anciens formulaires. Une panne temporaire laisse le masque en place et permet de réessayer.
+Un événement authentique de pointage, de clavier, de toucher ou de défilement dans un écran actif peut déclencher `POST /api/admin/auth/session/activity` sans corps. La limite d’un envoi par minute est partagée avec les autres onglets. Web Locks évite deux réservations simultanées lorsqu’il est disponible. La tentative compte même en cas d’échec réseau. Il n’existe aucun renouvellement différé sur simple minuteur.
 
-Les éditeurs de publication, de référence, d’identité, de modération, de signalement, d’assistance et de demandes RGPD enregistrent leurs contrôles en mémoire. Ils relisent la ressource à la reprise puis avant envoi du brouillon repris. Les contrôles portent selon le cas sur la version, les champs sensibles, le statut, le dernier message ou la ligne d’origine. Un élément introuvable dans les dix premières pages entraîne l’abandon du brouillon. Une lecture nécessitant un motif réutilise le motif initial et peut générer un nouvel audit.
+Le dashboard utilise `expires_at` renvoyé par le serveur, qui applique la plus proche des échéances inactive et absolue. Un renouvellement confirmé peut être communiqué en mémoire aux autres onglets par BroadcastChannel. Il ne déverrouille aucun écran et ne change pas la date d’authentification WebAuthn. Le verrou local intervient après quinze minutes sans interaction, y compris si le navigateur a suspendu les minuteurs. Un rechargement ne supprime pas le verrou.
 
-Axios capture la génération au départ, annule les lectures à sa rotation et écarte les réponses obsolètes, y compris les refus 401. Le changement de session reconstruit les fournisseurs React et invalide les noms en cache. Les opérations de connexion, d’enrôlement initial et de déconnexion sont sérialisées avec Web Locks quand disponible. Les proxys Caddy et Vite suppriment les en-têtes `Set-Cookie` des réponses 401.
+Les seules valeurs locales propres à la coordination de session sont un repère de génération sans droit d’accès, l’heure de dernière interaction et l’heure de dernière tentative de renouvellement. Ni cookie, ni jeton, ni preuve WebAuthn, ni brouillon ne sont persistés par le dashboard.
 
-En cas d’écriture sans réponse fiable, le dashboard avertit l’administrateur et recharge l’écran courant. Il ne rejoue aucune mutation. Vérifier l’état observé et, si nécessaire, le journal serveur avant toute nouvelle tentative. Un abandon HTTP ne prouve pas l’annulation de l’écriture.
+La perte de visibilité masque immédiatement la racine et les portails Material UI. Une coupure réseau laisse le masque en place. La reprise exige une lecture valide. Pour restaurer un brouillon, le compte, le rôle, la date d’authentification, la génération et la ressource doivent correspondre. Le dashboard contrôle à nouveau la ressource avant l’envoi. Les formulaires de publication, de référence, de mode strict, d’identité, de modération, d’assistance, de signalement et de demandes RGPD utilisent ce mécanisme.
 
-## 3. Fichiers concernés
+Axios associe chaque requête à la génération active. La rotation annule les lectures et invalide les réponses tardives, y compris les anciens 401. Une déconnexion ou un changement de session détruit les anciennes données privées et les caches. Le serveur ne supprime le cookie que lors d’une déconnexion réussie. Les protections complémentaires de Caddy et Vite sur les réponses 401 restent en place.
 
-| Zone | Fichiers |
+Une écriture métier au résultat incertain impose une relecture et une vérification avant toute nouvelle tentative. Le POST d’activité relève du cycle de session. Sa défaillance réseau ne déclenche pas la destruction des brouillons au titre d’une mutation métier.
+
+## 3. Documents légaux
+
+Le catalogue administratif exige un booléen `require_explicit` par document. Une première publication est stricte et la republication conserve le mode. Le dashboard affiche le mode et propose sa modification uniquement sur une édition publiée. Le serveur contrôle les droits de superadmin.
+
+| Sous-route de `/api/admin/legal/documents` | Comportement |
 | --- | --- |
-| Session, transport et navigation | `src/auth/{session,useAdminSession,drafts}.ts`, `src/api/{auth,client}.ts`, `src/utils/userNames.ts`, `src/routes/AppRoutes.tsx`, `src/main.tsx`, `src/main.css` |
-| Métier | `src/components/SmsSafetyPanel.tsx`, `src/pages/{ContentModeration,LegalDocuments,Reports,StoreBilling,SupportCases,UserDetails}.tsx`, `src/features/users/identity-correction-button.tsx`, `src/features/privacy-requests/rights-conversation.tsx`, `src/features/privacy-requests/use-request-action.ts` |
-| Juridique et traductions | `src/api/legal-documents.ts`, `src/features/legal/LegalHistory.tsx`, `src/features/legal/history.ts`, `src/i18n/messages/{en,es,fr,it}.json` |
-| Tests | `tests/{fixtures,setup}.ts`, `tests/components/{critical-actions,legal-documents,security,session,session-lifecycle}.spec.tsx`, `tests/unit/{auth,security-hygiene,session-generation,user-names-cache}.spec.ts`, `tests/e2e/{start,webauthn.spec}.ts`, `tests/deployment/{cache-policy,check-files}.mjs` |
-| Production, CI et dépendances | `Caddyfile`, `vite.config.ts`, `playwright.config.ts`, `.github/workflows/dashboard.yml`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `THIRD_PARTY_LICENSES.json` |
-| Documentation | `SECURITY.md`, `test.md`, `docs/administration.md`, `docs/consolidation.md` |
+| `GET /publications` | Publications effectives avec référence initiale. La migration 009 exclut les versions réservées sans publication. |
+| `GET /review-references` | Corrections avec leur identifiant, les références précédente et nouvelle, la date et l’auteur disponibles. |
+| `PATCH /explicit-mode` | Changement motivé de la politique de confirmation de version, soumis à une authentification récente. |
 
-## 4. Validation locale
+Les deux listes valident les réponses HTTP à l’exécution et disposent de curseurs indépendants. Chaque requête demande 20 lignes et renvoie le curseur opaque de la même liste au chargement suivant. Une valeur nulle arrête la pagination. Une erreur de curseur propose de repartir de la première page de la liste concernée. Les champs historiques facultatifs restent inconnus lorsqu’ils sont nuls.
 
-Une première installation dans le magasin Windows par défaut a échoué. Les contrôles ont ensuite été exécutés dans une copie isolée du projet avec Node.js 26.15.0, pnpm 12.11.2, un magasin dédié et le mode de liaison `hoisted`. Le workflow Linux utilise Node.js 24 et le mode de liaison du projet.
+Le formulaire contrôle le motif après suppression des espaces périphériques, de 3 à 1 000 caractères Unicode sans caractère de contrôle. Pour une désactivation, une case dédiée conditionne l’envoi de `confirm_disable: true`. La modification du motif annule cette confirmation. Le dashboard relit la ressource avant envoi et transmet la version et le mode attendus. Après un 409, il ferme le formulaire et recharge le catalogue pour une nouvelle décision. Un 401 `admin_reauthentication_required` propose la connexion par passkey. Seul un 204 entraîne une notification de réussite. Aucune soumission automatique ne suit une reconnexion.
 
-| Contrôle | Résultat observé |
+## 4. Validation
+
+Depuis le dépôt, installer la version de pnpm indiquée dans `package.json`, puis exécuter les contrôles suivants.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm run lint
+VITE_API_URL=/api pnpm run build
+pnpm test
+pnpm exec playwright install chromium
+VITE_API_URL=/api pnpm run test:webauthn
+pnpm run security:audit
+```
+
+Vitest vérifie les contrats HTTP avec MSW, y compris les réponses tardives d’activité, les conflits de mode et les deux historiques. Playwright utilise Chromium avec une clé virtuelle, des interactions du navigateur et deux onglets. La procédure de [recette avec API isolée](#parcours-séparé-avec-api-réelle) complète ces tests.
+
+Le 18 décembre 2026, la validation locale sur une copie de travail isolée avec les dépendances du fichier de verrouillage a donné les résultats suivants.
+
+| Contrôle | Résultat |
 | --- | --- |
-| `pnpm install --frozen-lockfile` | Réussi dans la copie isolée |
-| `pnpm run typecheck`, `pnpm run lint` | Réussis |
-| `pnpm run build` | Réussi avec avertissement Vite sur la taille de certains fichiers de plus de 500 ko |
-| `pnpm test` | 233 tests réussis dans 45 fichiers sur l’installation isolée |
-| `pnpm run test:webauthn` | 2 scénarios Chromium réussis, avec authentificateur virtuel et API simulée |
-| `pnpm run security:audit` | Aucune vulnérabilité connue signalée après mise à jour de React Router et de follow-redirects |
-| Caddy 2.11.7 | Configuration valide, 11 réponses privées ou erreurs et 8 réponses d’assets versionnés vérifiées |
-| Fichiers sensibles | Analyse locale des fichiers suivis et de la sortie Vite réussie. Trois essais négatifs ont bien été rejetés. |
-| Construction de l’image Docker | Tentée, exécutable Docker absent de la machine |
-| `pnpm run test:e2e:real` | Scénario ignoré faute d’API locale isolée configurée |
-| GitHub Actions | Syntaxe YAML lue localement. Aucune exécution sur GitHub depuis cet environnement. |
-
-Une première exécution dans le dépôt, lancée pendant les modifications, a échoué sur la déconnexion concurrente. La suite complète a ensuite réussi deux fois dans la copie isolée. Après ajout des réponses MSW manquantes aux tests des journaux et des passkeys, les 49 tests des cinq fichiers relancés sont passés sans requête non traitée. TypeScript, ESLint et le build ont également été relancés avec succès.
-
-Les régressions couvrent l’inactivité, le rechargement, les événements synthétiques, le retour d’onglet, le réseau, les changements de compte, de rôle et d’authentification, les modifications concurrentes, les anciens 401, l’annulation des lectures, le cache et le résultat incertain d’une mutation. L’historique vide, paginé, indisponible ou interdit et le mode strict en lecture sont testés avec des données de test. L’adaptateur passif de test permet de vérifier le cycle périodique sans prétendre qu’il existe déjà une route serveur.
+| TypeScript et ESLint | Réussis |
+| Build Vite | Réussi avec avertissement sur la taille de certains fichiers après minification |
+| Vitest | 243 tests réussis dans 45 fichiers |
+| Playwright Chromium | 3 scénarios réussis |
+| Audit de production | Aucune vulnérabilité connue signalée |
+| Caddy | Configuration valide et 19 contrôles de cache et d’en-têtes réussis |
+| API réelle et migration 009 | Test de disponibilité ignoré faute d’API isolée configurée. Recette authentifiée à effectuer en environnement de test. |
 
 ## 5. GitHub Actions
 
@@ -75,30 +89,13 @@ Les trois tâches inspectent les fichiers suivis. Le contrôle par motifs est pr
 
 Démarrer une API de recette et ses services avec une base jetable, des données fictives et une écoute limitée à la boucle locale. Exclure les identifiants réels, les tunnels vers une cible partagée et toute base de production. Lancer `HISTAE_REAL_API_URL=http://127.0.0.1:8080 pnpm run test:e2e:real` depuis cette machine isolée et vérifier qu’un test a été exécuté. Détruire l’environnement de recette après le test. Le scénario vérifie la disponibilité et deux refus anonymes. Les parcours authentifiés demandent encore une recette distincte.
 
-## 6. Dépendances et consigne pour Codex côté API
+## 6. Recette et déploiement
 
-Dans le dépôt API, partir du comportement réel de `src/identity/admin/http.rs`, `src/identity/admin/pg.rs`, `src/profiles/publication.rs` et des migrations 005, 007 et 008. Conserver les routes existantes, WebAuthn, les cookies HttpOnly, l’origine contrôlée, la révocation et les audits. Documenter les contrats livrés et fournir leurs tests d’intégration.
+1. Déployer l’API compatible et vérifier la migration 009 dans une base de recette isolée. Ne pas activer les lectures périodiques de ce dashboard contre une API antérieure.
+2. Comparer les échéances en base avant et après plusieurs GET passifs, puis après une interaction. Contrôler le plafond absolu, la révocation distante, une coupure réseau, le basculement entre onglets et la disparition des brouillons après changement de rôle.
+3. Avec des données fictives, vérifier les deux historiques paginés, les droits des deux rôles et les métadonnées nulles. Activer et désactiver le mode strict, contrôler la justification dans le journal privé et provoquer un conflit dans un second onglet. Vérifier la demande de nouvelle passkey lorsque la preuve est trop ancienne.
+4. Suivre le [guide de déploiement](deploiement.md) après réussite de la CI et autorisation. Vérifier l’image Docker, l’origine HTTPS, le RP ID, les cookies, les en-têtes et le proxy de même origine `/api`. Conserver l’image précédente. Ne pas publier de document réel pour un test.
 
-1. Fournir une lecture administrative passive. Le garde actuel de `GET /api/admin/auth/session` actualise `last_seen_at` et `idle_expires_at`. La nouvelle lecture doit contrôler l’inactivité, l’expiration absolue, le compte, le rôle et la révocation sans aucune prolongation ni modification du cookie. Exposer la date limite effective et un identifiant non secret stable de la session courante. Prouver par test que des lectures périodiques seules aboutissent à l’expiration. Raccorder ensuite `sessionChecks.passive` dans le dashboard. Vérifier les lectures automatiques SMS et facturation avant de rétablir leur actualisation périodique.
-2. Éviter la suppression du cookie par un refus tardif du garde d’authentification. Définir les effets sur le cookie des réponses de connexion et déconnexion concurrentes. Vérifier les inversions d’ordre de réponse et les délais dépassés. Documenter les contrôles de concurrence, d’idempotence et de rapprochement disponibles pour les écritures sensibles.
-3. Exposer au seul superadmin un historique paginé, ordonné de façon stable, distinguant réservation de version, publication et correction de référence. Transmettre uniquement les métadonnées établies, dont type, version, précédente, date du document, instant, auteur, référence et référence antérieure si connus. Préserver les valeurs inconnues et les éditions sans publication attestée. Tester les refus, les curseurs et les métadonnées absentes. Adapter la réponse réelle au modèle de présentation `legalCapabilities.history`.
-4. Exposer la valeur réelle de `require_explicit` par document dans le catalogue administratif. Pour sa modification, exiger superadmin, authentification récente, contrôle de l’état attendu, justification, confirmation explicite et audit avant/après. Tester les valeurs concurrentes, les refus et les conséquences sur les preuves de consentement. Raccorder la commande dans le dashboard seulement après publication de ce contrat.
+## 7. Limites
 
-L’API examinée permet déjà la lecture et la publication sur `/api/admin/legal/documents` et la correction sur `/api/admin/legal/documents/review-reference`. Aucun appel à une route supposée n’a été ajouté.
-
-## 7. Recette manuelle
-
-- Tester deux onglets et deux comptes de recette, une révocation, une perte réseau, une restauration depuis le cache du navigateur et une session laissée inactive. Comparer les échéances en base.
-- Vérifier avec une clé physique les origines HTTPS, les cookies sécurisés et les réponses tardives derrière le proxy réel. Vérifier en particulier qu’une réponse 401 n’efface pas la nouvelle session.
-- Vérifier les dialogues d’identité, de modération et de traitement des demandes avec des ressources modifiées dans un autre onglet. Contrôler les motifs et les journaux d’accès.
-- Exécuter le workflow sur GitHub, constater la réussite Docker et activer les protections de branche. Une fois l’API disponible, vérifier l’historique et le mode strict avec les deux rôles et les quatre langues.
-
-## 8. Déploiement
-
-Suivre le [guide de déploiement](deploiement.md). Vérifier que l’API et sa migration 008 sont en place. Construire depuis les sources validées avec `docker build --target production -t histae-dashboard:ci .`. Valider l’image et le proxy en recette. Préserver `VITE_API_URL=/api`, définir `HISTAE_API_UPSTREAM` sur le réseau privé et vérifier l’origine et le RP ID. Après autorisation, utiliser `bash reset-dashboard.sh --production` depuis `histae-scripts` sur la cible. Vérifier `/healthz` à 204, les en-têtes, le refus anonyme et WebAuthn. Conserver l’image précédente pour le retour arrière. Ne jamais publier un document réel pour tester. Aucun déploiement n’a été lancé.
-
-## 9. Risques résiduels
-
-Sans lecture passive, une révocation distante peut être détectée seulement à la prochaine requête ou échéance connue. L’échéance mémorisée peut aussi fermer l’écran avant une prolongation serveur non communiquée. Le contrôle local ne remplace jamais l’autorisation serveur. Les brouillons restent en mémoire dans l’arbre React masqué et disparaissent au rechargement. L’identité de session disponible repose sur le compte, l’instant d’authentification, le rôle et le repère local. Un identifiant stable retourné directement avec la session permettrait une comparaison plus forte.
-
-Sans Web Locks, la file de connexion protège uniquement l’onglet courant. Axios ne peut pas annuler un cookie déjà appliqué par le navigateur. Les proxys couvrent les 401, mais une réponse tardive de connexion ou de déconnexion exige encore des garanties serveur. Une relecture peut précéder la fin effective d’une mutation et ne garantit pas à elle seule une exécution unique.
+Le test de disponibilité de l’API ne vérifie pas les parcours authentifiés. Une recette avec la base migrée, des clés physiques et le proxy cible reste nécessaire. La coordination interonglets dépend des API disponibles dans le navigateur. Sans Web Locks, le contrôle d’intervalle par horodatage partagé ne garantit pas l’exclusion mutuelle de deux envois exactement simultanés. Sans stockage accessible, le navigateur ne peut pas partager les repères et l’accès après rechargement exige une nouvelle authentification. Une relecture après une mutation incertaine peut précéder la fin effective de l’écriture. Vérifier le journal avant de la répéter.

@@ -96,13 +96,14 @@ export async function addCredential(name: string): Promise<void> {
   });
 }
 
-// The current GET updates last_seen_at. Never use it as a heartbeat.
-export type SessionReader = (signal: AbortSignal) => Promise<AdminSession>;
-export const sessionChecks: { passive?: SessionReader } = {};
-
-export async function getAdminSession(signal?: AbortSignal): Promise<AdminSession> {
-  return (await api.get<AdminSession>('/admin/auth/session', { signal })).data;
-}
+export const sessionChecks = {
+  async passive(signal: AbortSignal) {
+    return (await api.get<AdminSession>('/admin/auth/session', { signal })).data;
+  },
+  async activity(signal: AbortSignal) {
+    return (await api.post<AdminSession>('/admin/auth/session/activity', undefined, { signal })).data;
+  },
+};
 
 export async function getAdminCredentials(): Promise<AdminCredential[]> {
   return (await api.get<AdminCredential[]>('/admin/auth/credentials')).data;
