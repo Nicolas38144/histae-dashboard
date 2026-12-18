@@ -12,6 +12,7 @@ export interface LegalDocument {
   consent_type: typeof kinds[number];
   required_document_version: string | null;
   review_reference: string | null;
+  require_explicit?: boolean;
   document_url: string;
   document_language: Locale;
   document_date: string | null;
@@ -26,7 +27,8 @@ export function validDocumentDate(value: string) {
 function isDocument(item: unknown): item is LegalDocument {
   if (!item || typeof item !== 'object') return false;
   const doc = item as Partial<LegalDocument>;
-  if (!doc.consent_type || !kinds.includes(doc.consent_type)
+  if ((doc.require_explicit !== undefined && typeof doc.require_explicit !== 'boolean')
+    || !doc.consent_type || !kinds.includes(doc.consent_type)
     || (doc.required_document_version !== null &&
         (typeof doc.required_document_version !== 'string' || !doc.required_document_version.trim()))
     || (doc.review_reference !== null && typeof doc.review_reference !== 'string')

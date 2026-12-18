@@ -1,0 +1,84 @@
+name: Dashboard
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Dashboard / ${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [quality, webauthn, production]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Check tracked files
+        run: node tests/deployment/check-files.mjs
+      - name: Install declared pnpm version
+        if: matrix.job != 'production'
+        run: |
+          if command -v corepack >/dev/null; then corepack disable pnpm; fi
+          version=$(node -p "require('./package.json').packageManager.split('+')[0]")
+          [[ "$version" =~ ^pnpm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          npm install --global "$version"
+          test "pnpm@$(pnpm --version)" = "$version"
+          echo "STORE=$(pnpm store path)" >> "$GITHUB_ENV"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        if: matrix.job != 'production'
+        with:
+          path: ${{ env.STORE }}
+          key: dashboard-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+      - if: matrix.job != 'production'
+        run: pnpm install --frozen-lockfile
+      - name: TypeScript, lint and production build
+        if: matrix.job == 'quality'
+        env:
+          VITE_API_URL: /api
+        run: |
+          pnpm run typecheck
+          pnpm run lint
+          pnpm run build
+          node tests/deployment/check-files.mjs dist
+      - name: Unit and component tests
+        if: matrix.job == 'quality'
+        run: pnpm test
+      - name: Production dependency audit
+        if: matrix.job == 'quality'
+        run: pnpm run security:audit
+      - name: Virtual WebAuthn authenticator
+        if: matrix.job == 'webauthn'
+        env:
+          VITE_API_URL: /api
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:webauthn
+      - name: Build and verify production image
+        if: matrix.job == 'production'
+        run: |
+          docker build --target production -t histae-dashboard:ci .
+          docker run --rm --network none --workdir /etc/caddy --entrypoint caddy histae-dashboard:ci validate --config Caddyfile --adapter caddyfile
+          container=$(docker create histae-dashboard:ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker cp "$container:/srv" "$RUNNER_TEMP/site"
+          node tests/deployment/check-files.mjs "$RUNNER_TEMP/site"
+          docker cp "$container:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
+          CADDY_BIN="$RUNNER_TEMP/caddy" node tests/deployment/cache-policy.mjs
+      # No trace, HTML report, cookie, build or container is published.
+      - name: Diagnostic summary
+        if: always()
+        run: echo "Dashboard / ${{ matrix.job }} · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

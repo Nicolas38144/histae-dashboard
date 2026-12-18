@@ -19,6 +19,7 @@ import { StatusChip } from '../components/StatusChip';
 import { UserLink } from '../components/UserLink';
 import { useNotification } from '../components/notification-context';
 import { validateCaseReply } from '../features/casework/reply';
+import { unchangedInQueue, useDraftGuard } from '../auth/drafts';
 import { useCaseworkAction } from '../features/casework/use-casework-action';
 import { useCursorPagination } from '../hooks/useCursorPagination';
 import { compactId, formatDate } from '../utils/format';
@@ -41,7 +42,7 @@ export default function Reports() {
   const [filter, setFilter] = useRememberedState<'' | ReportStatus>('reports:filter','pending');
   const { saving, run } = useCaseworkAction();
   const [reportedMatch, setReportedMatch] = useState<ReportedMatch | null>(null);
-  const [decision, setDecision] = useState<{ id: string; status: 'reviewed' | 'dismissed'; response: string } | null>(null);
+  const [decision, setDecision] = useState<{ original: Report; status: 'reviewed' | 'dismissed'; response: string } | null>(null);
   const { showNotification } = useNotification();
   const loadPage = useCallback(async (cursor: string | undefined, signal: AbortSignal) => {
     const page = await getReports(filter || undefined, cursor, signal);
@@ -60,9 +61,16 @@ export default function Reports() {
   const openConversation = (report: Report) => {
     if (report.match_id) setReportedMatch({ id: report.match_id, reporterId: report.reporter_id });
   };
+  const validate = useDraftGuard(!!decision, async () => !!decision && unchangedInQueue(decision.original, async cursor => {
+    const current = await getReports(decision.original.status, cursor);
+    return { items: current.reports, next_cursor: current.next_cursor };
+  }));
   const sendDecision = () => {
     if (!decision || !validReply) return;
-    void run(() => decideReport(decision.id, decision.status, decision.response), () => {
+    void run(async () => {
+      await validate();
+      await decideReport(decision.original.id, decision.status, decision.response);
+    }, () => {
       setDecision(null);
       showNotification(t('casework.replySent'), 'success');
       pagination.reload();
@@ -139,7 +147,7 @@ export default function Reports() {
                         </MenuItem>
                       ))}
                     </Select>
-                    {report.status === 'pending' && <Button size="small" disabled={saving} onClick={() => setDecision({ id: report.id, status: 'reviewed', response: '' })}>{t('casework.replyAndClose')}</Button>}
+                    {report.status === 'pending' && <Button size="small" disabled={saving} onClick={() => setDecision({ original: report, status: 'reviewed', response: '' })}>{t('casework.replyAndClose')}</Button>}
                     {report.public_response && <Box component="details" sx={{ mt: 1, maxWidth: 300 }}>
                       <Box component="summary" sx={{ cursor: 'pointer', color: 'primary.main' }}>{t('privacyRequests.publicReply')}</Box>
                       <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{report.public_response}</Typography>

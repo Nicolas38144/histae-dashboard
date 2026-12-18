@@ -22,13 +22,22 @@ réglable par `ADMIN_RECENT_AUTH_TTL` et vaut 10 minutes par défaut. Dans ce ca
 reconnecter avec une clé d’accès avant de reprendre l’action. Les durées d’inactivité et de validité absolue du
 cookie côté API sont distinctes du verrou local.
 
-Le dashboard vérifie la session avec `GET /api/admin/auth/session` au chargement, toutes les 60 secondes lorsque
-l’onglet est visible, ainsi qu’au focus et à la restauration de page. Il masque les écrans privés et vide le
-cache de prénoms lorsque l’onglet passe en arrière-plan, puis relit la session au retour. Un échec de
-vérification, y compris réseau, ferme l’accès local. Les réponses devenues obsolètes ne peuvent pas le rétablir.
-Après 15 minutes sans interaction, l’interface revient à la connexion. Un rechargement complet réinitialise ce
-verrou local et l’API décide alors si le cookie est encore valide. Les formulaires dont le brouillon est
-uniquement en mémoire sont perdus au démontage de l’écran.
+Le dashboard consulte la session au chargement d’une page privée déverrouillée. La route actuelle
+`GET /api/admin/auth/session` prolonge le délai serveur. Elle reste donc exclue des vérifications
+automatiques. Au retour au premier plan, choisir **Reprendre la session**. Les données restent masquées
+en cas de panne réseau. Seule une lecture passive fournie par l’API pourra activer la vérification périodique
+toutes les 60 secondes. Les écrans SMS et facturation disposent d’une actualisation manuelle.
+
+Le verrouillage intervient après 15 minutes sans interaction ou à l’échéance annoncée par le serveur si elle
+est plus proche. Un rechargement conserve le verrou. Pour déverrouiller, utiliser WebAuthn. Les onglets
+partagent un repère de génération local et l’heure de dernière activité. Un changement de session annule
+les lectures, invalide les réponses tardives et vide les données en mémoire. Le proxy retire les
+`Set-Cookie` des réponses 401 pour éviter qu’un refus tardif efface un cookie plus récent.
+
+Pendant une suspension, le masque couvre aussi les dialogues. Seuls les écrans avec un éditeur enregistré
+peuvent rester montés. Avant la reprise, l’identité, la date d’authentification, le rôle et la ressource doivent
+correspondre. Une nouvelle lecture précède l’envoi du brouillon repris. Consulter les
+[limites du contrat API](docs/consolidation.md) avant déploiement.
 
 Lors d’une déconnexion, les données privées disparaissent avant la réponse de `POST /api/admin/auth/logout`. En
 cas d’échec, l’écran affiche un avertissement et permet de refaire la déconnexion. Tant que l’API n’a pas
@@ -71,7 +80,8 @@ Les règles de motif et de visibilité dépendent de l’action, notamment pour 
 administratif. Les champs de réponse publique et d’échange sont destinés à la personne concernée.
 
 `localStorage` conserve le thème (`histae_theme`), la langue (`histae_locale`) et les hypothèses numériques de
-simulation avec le réglage Apple (`histae_forecast`). Le dashboard efface les anciennes clés de session
+simulation avec le réglage Apple (`histae_forecast`), ainsi que deux valeurs sans pouvoir d’authentification
+(`histae.session.epoch` et `histae.session.activity`). Le dashboard efface les anciennes clés de session
 présentes dans le stockage navigateur. Le cache de prénoms est limité à 1 000 entrées en mémoire. Un prénom
 expire après cinq minutes et l’absence de prénom après 30 secondes.
 

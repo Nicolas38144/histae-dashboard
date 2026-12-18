@@ -1,3 +1,5 @@
+import { LegalHistory } from '../features/legal/LegalHistory';
+import { useDraftGuard } from '../auth/drafts';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
@@ -56,6 +58,8 @@ function Catalog() {
               <Box sx={{ mt: 'auto', overflowWrap: 'anywhere' }}>
                 <Typography>{currentVersion(doc)}</Typography>
                 {doc.document_date && <Typography color="text.secondary">{formatDateOnly(doc.document_date)}</Typography>}
+                <Typography color="text.secondary">{t('legal.strict')} {t('common.separator')} {t(doc.require_explicit === undefined
+                  ? 'legal.unknown' : doc.require_explicit ? 'legal.enabled' : 'legal.disabled')}</Typography>
                 {doc.review_reference && <Typography color="text.secondary">
                   {t('legal.currentReview', { reference: doc.review_reference })}
                 </Typography>}
@@ -73,6 +77,7 @@ function Catalog() {
           ))}
         </Box>
       )}
+      <LegalHistory />
       {selected?.action === 'publish' && <PublishDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
       {selected?.action === 'review' && <ReviewDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
     </>
@@ -85,6 +90,16 @@ interface DialogProps {
   saved: () => void;
 }
 
+function useEditionGuard(doc: LegalDocument) {
+  return useDraftGuard(true, async () => {
+    const current = (await getLegalDocuments()).find(row => row.consent_type === doc.consent_type);
+    return current?.required_document_version === doc.required_document_version
+      && current.require_explicit === doc.require_explicit
+      && current.review_reference === doc.review_reference && current.document_date === doc.document_date
+      && current.document_url === doc.document_url && current.document_language === doc.document_language;
+  });
+}
+
 function ReviewDialog({ doc, close, saved }: DialogProps) {
   const [draft, setDraft] = useState(doc.review_reference ?? '');
   const [saving, setSaving] = useState(false);
@@ -93,11 +108,13 @@ function ReviewDialog({ doc, close, saved }: DialogProps) {
   const valid = validReviewReference(reference);
   const disabled = !valid || reference === doc.review_reference || saving;
 
+  const validate = useEditionGuard(doc);
   async function submit() {
     if (disabled) return;
     setSaving(true);
     setFailure(null);
     try {
+      await validate();
       await updateReviewReference(doc, reference);
       saved();
     } catch (reason) {
@@ -144,11 +161,13 @@ function PublishDialog({ doc, close, saved }: DialogProps) {
   const valid = validReview && validVersion && (!date || validDocumentDate(date));
   const mandatory = doc.consent_type === 'terms_of_service_acceptance' || doc.consent_type === 'privacy_notice_acknowledgement';
 
+  const validate = useEditionGuard(doc);
   async function submit() {
     if (!confirmed || !valid || saving) return;
     setSaving(true);
     setFailure(null);
     try {
+      await validate();
       await publishDocument(doc, version, date, review);
       saved();
     } catch (reason) {

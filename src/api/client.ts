@@ -1,6 +1,6 @@
 import { getLocale, LocalizedError, t } from '../i18n/core';
 import axios, { AxiosError } from 'axios';
-import { notifyAdminSessionExpired } from '../auth/session';
+import { notifyAdminSessionExpired, sessionGeneration, sessionReadSignal, UNCERTAIN_MUTATION_EVENT } from '../auth/session';
 import type { ApiErrorBody } from './types';
 
 const baseURL = import.meta.env.VITE_API_URL;
@@ -12,19 +12,41 @@ export const api = axios.create({
   withCredentials: true,
 });
 
+// Synchronous capture matters when logout follows api.get() in the same tick.
+const generations = new WeakMap<object, number>();
 api.interceptors.request.use((config) => {
+  generations.set(config, sessionGeneration());
+  if (config.method === 'get' || config.method === 'head') {
+    const signal = sessionReadSignal();
+    config.signal = config.signal
+      ? AbortSignal.any([signal, config.signal as AbortSignal]) : signal;
+  }
   config.headers.set('Accept-Language', getLocale());
   return config;
-});
+}, undefined, { synchronous: true });
+
+function stale(config: object) {
+  return generations.get(config) !== sessionGeneration();
+}
 
 api.interceptors.response.use(
-  (response) => response,
+  response => {
+    if (stale(response.config)) throw new axios.CanceledError();
+    return response;
+  },
   (error: AxiosError<ApiErrorBody>) => {
-    const path = error.config?.url ?? '';
-    if (error.response?.status === 401
-      && error.response.data?.error?.code === 'admin_session_invalid'
-      && !isPublicAdminAuthentication(path)) {
+    const config = error.config;
+    if (!config) return Promise.reject(error);
+    if (stale(config)) return Promise.reject(new axios.CanceledError());
+    const path = config.url ?? '';
+    if (error.response?.status === 401 && error.response.data?.error?.code === 'admin_session_invalid'
+      && !isPublicAdminAuthentication(path) && path !== '/admin/auth/logout') {
       notifyAdminSessionExpired();
+    } else if (['post', 'patch', 'put', 'delete'].includes(config.method ?? '')
+      && !isPublicAdminAuthentication(path) && path !== '/admin/auth/logout'
+      && (!error.response || error.response.status >= 500 || error.response.status === 408)) {
+      // The write may have committed. Re-read rather than replay it.
+      window.dispatchEvent(new Event(UNCERTAIN_MUTATION_EVENT));
     }
     return Promise.reject(error);
   },

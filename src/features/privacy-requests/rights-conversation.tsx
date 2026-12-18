@@ -14,6 +14,7 @@ import { useLocale } from '../../i18n/useLocale';
 import { formatDate } from '../../utils/format';
 import { prependUniqueBy } from '../../utils/pagination';
 import { validateCaseReply } from '../casework/reply';
+import { useDraftGuard } from '../../auth/drafts';
 import { useCaseworkAction } from '../casework/use-casework-action';
 import { canReplyToPrivacyRequest } from './actions';
 
@@ -68,9 +69,13 @@ function RightsThread({ request, accountDeleted, onClose, onReply, reason }: Rig
   const showRecordedReply = Boolean(recordedReply) && !page.items.some((message) =>
     message.author === 'team' && message.body.trim() === recordedReply);
 
+  const validate = useDraftGuard(canReply && !!draft, async () => {
+    const current = await getRightsMessages(request.id, { reason });
+    return current.status === request.status && current.messages[0]?.id === page.items.at(-1)?.id;
+  });
   const send = () => {
     if (!canReply || replyDisabled || !validReply) return;
-    void run(() => sendRightsMessage(request.id, draft), () => {
+    void run(async () => { await validate(); await sendRightsMessage(request.id, draft); }, () => {
       setDraft('');
       page.reload();
       onReply();

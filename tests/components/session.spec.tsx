@@ -13,6 +13,8 @@ import { adminSession } from '../fixtures';
 vi.mock('../../src/pages/Overview', () => ({ default: () => <p>Sensitive account fixture</p> }));
 
 it('redirects to login when a periodic session request returns 401', async () => {
+  const passive = vi.fn((signal: AbortSignal) => auth.getAdminSession(signal));
+  auth.sessionChecks.passive = passive;
   let valid = true;
   server.use(http.get('http://localhost/api/admin/auth/session', () => valid
     ? HttpResponse.json(adminSession)
@@ -29,6 +31,8 @@ it('redirects to login when a periodic session request returns 401', async () =>
     expect(window.location.pathname).toBe('/login');
     expect(screen.queryByText('Sensitive account fixture')).not.toBeInTheDocument();
   } finally {
+    expect(passive).toHaveBeenCalledTimes(1);
+    delete auth.sessionChecks.passive;
     vi.useRealTimers();
   }
 });

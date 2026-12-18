@@ -1,9 +1,11 @@
 import { t } from '../i18n/core';
 import { useLocale } from '../i18n/useLocale';
 import { lazy, Suspense } from 'react';
-import { Box, CircularProgress } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogContent, Stack } from '@mui/material';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { useAdminSession } from '../auth/useAdminSession';
+import { DraftChecks } from '../auth/drafts';
+import { NotifierProvider } from '../components/Notifier';
 import { AppShell } from '../components/AppShell';
 
 const AuditLogs = lazy(() => import('../pages/AuditLogs'));
@@ -29,9 +31,28 @@ const Users = lazy(() => import('../pages/Users'));
 
 function RequireSession() {
   useLocale();
-  const session = useAdminSession();
-  if (session === undefined) return <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}><CircularProgress aria-label={t("common.loading")} /></Box>;
-  return session ? <Outlet context={session} /> : <Navigate to="/login" replace />;
+  const { phase, session, resume, checks, revision, warning, dismiss } = useAdminSession();
+  if (phase === 'closed') return <Navigate to="/login" replace />;
+  const hidden = phase !== 'active';
+  return <>
+    {session && <div hidden={hidden} inert={hidden}>
+      <DraftChecks.Provider value={checks}>
+        <NotifierProvider key={revision}>
+          {warning && <Alert severity="warning" onClose={dismiss} sx={{ position: 'fixed', top: 72, right: 16, zIndex: 'snackbar' }}>{t(warning)}</Alert>}
+          <Outlet context={session} />
+        </NotifierProvider>
+      </DraftChecks.Provider>
+    </div>}
+    {hidden && <Dialog open className="session-shield" aria-label={t('session.resume')}>
+      <DialogContent>
+        {phase === 'checking' ? <CircularProgress aria-label={t('common.loading')} /> :
+          <Stack spacing={2}>
+            {phase === 'offline' && <Alert severity="error">{t('errors.theServerIsTemporarilyUnreachable')}</Alert>}
+            <Button variant="contained" onClick={resume}>{t('session.resume')}</Button>
+          </Stack>}
+      </DialogContent>
+    </Dialog>}
+  </>;
 }
 
 export default function AppRoutes({ mode, toggleMode }: { mode: 'light' | 'dark'; toggleMode: () => void }) {

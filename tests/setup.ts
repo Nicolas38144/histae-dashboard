@@ -9,11 +9,11 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 
 afterEach(() => {
   cleanup();
-  unlockAdminSession();
   server.resetHandlers();
   setLocale('fr', { persist: false });
   localStorage.clear();
   sessionStorage.clear();
+  unlockAdminSession();
   window.history.replaceState({}, '', '/');
 });
 

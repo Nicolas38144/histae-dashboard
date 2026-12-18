@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import {
   addCredential,
   loginWithPasskey,
+  logout,
   registerWithBootstrap,
   revokeCredential,
   revokeOtherSessions,
@@ -46,7 +47,9 @@ describe('native WebAuthn client', () => {
 
     await expect(loginWithPasskey()).resolves.toEqual(adminSession);
     expect(verification).toEqual({ challenge_id: options.challenge_id, credential });
-    expect(localStorage).toHaveLength(0);
+    expect(Object.keys(localStorage).sort()).toEqual(['histae.session.activity', 'histae.session.epoch']);
+    expect(localStorage.getItem('histae.session.epoch')).toMatch(/^[a-f0-9-]{36}$/);
+    expect(localStorage.getItem('histae.session.activity')).toMatch(/^\d+$/);
     expect(sessionStorage).toHaveLength(0);
   });
 
@@ -72,8 +75,20 @@ describe('native WebAuthn client', () => {
       { bootstrap_token: 'bootstrap-fixture', challenge_id: options.challenge_id, credential, name: 'Clé principale' },
       { challenge_id: options.challenge_id, credential, name: 'Clé de secours' },
     ]);
-    expect(localStorage).toHaveLength(0);
+    expect(Object.keys(localStorage).sort()).toEqual(['histae.session.activity', 'histae.session.epoch']);
+    expect(localStorage.getItem('histae.session.epoch')).toMatch(/^[a-f0-9-]{36}$/);
+    expect(localStorage.getItem('histae.session.activity')).toMatch(/^\d+$/);
     expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('does not send a stale logout after another tab has replaced the session', async () => {
+    const revoke = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(http.post(`${apiUrl}/admin/auth/logout`, revoke));
+    localStorage.setItem('histae.session.epoch', 'other-tab');
+    await logout();
+    expect(revoke).not.toHaveBeenCalled();
+    expect(localStorage.getItem('histae.session.epoch')).toBe('other-tab');
+    expect(isAdminSessionLocked()).toBe(true);
   });
 
   it('revokes a credential and other sessions through explicit mutations', async () => {

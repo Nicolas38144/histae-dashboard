@@ -30,7 +30,7 @@ export const adminSession: AdminSession = {
   user_id: fixtureIds.admin,
   role: 'superadmin',
   authenticated_at: now,
-  expires_at: '2026-09-06T09:00:00.000Z',
+  expires_at: new Date(Date.now() + 3600000).toISOString(),
 };
 
 export const adminCredential: AdminCredential = {

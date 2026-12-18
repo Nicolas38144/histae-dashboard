@@ -9,6 +9,7 @@ import { StatusChip } from '../components/StatusChip';
 import { UserLink } from '../components/UserLink';
 import { useNotification } from '../components/notification-context';
 import { validateCaseReply } from '../features/casework/reply';
+import { unchangedInQueue, useDraftGuard } from '../auth/drafts';
 import { useCaseworkAction } from '../features/casework/use-casework-action';
 import { useCursorPagination } from '../hooks/useCursorPagination';
 import type { MessageKey } from '../i18n/catalogs';
@@ -27,7 +28,7 @@ const categoryLabels = {
 
 export default function SupportCases() {
   useLocale();
-  const [draft, setDraft] = useState<{ id: string; status: Exclude<SupportStatus, 'pending'>; response: string } | null>(null);
+  const [draft, setDraft] = useState<{ original: SupportCase; status: Exclude<SupportStatus, 'pending'>; response: string } | null>(null);
   const { saving, run } = useCaseworkAction();
   const { showNotification } = useNotification();
   const load = useCallback(async (before: string | undefined, signal: AbortSignal) => {
@@ -37,9 +38,16 @@ export default function SupportCases() {
   const page = useCursorPagination(load, caseKey);
   const validReply = draft !== null && validateCaseReply(draft.response) === null;
 
+  const validate = useDraftGuard(!!draft, async () => !!draft && unchangedInQueue(draft.original, async cursor => {
+    const current = await getSupportCases(cursor);
+    return { items: current.cases, next_cursor: current.next_cursor };
+  }));
   const send = () => {
     if (!draft || !validReply) return;
-    void run(() => replyToSupport(draft.id, draft.status, draft.response), () => {
+    void run(async () => {
+      await validate();
+      await replyToSupport(draft.original.id, draft.status, draft.response);
+    }, () => {
       setDraft(null);
       showNotification(t('casework.replySent'), 'success');
       page.reload();
@@ -63,7 +71,7 @@ export default function SupportCases() {
         <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{entry.body}</Typography>
         {entry.response && <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           <strong>{t('casework.team')}</strong> {t('common.separator')} {entry.response}</Typography>}
-        {entry.status !== 'closed' && <Button sx={{ mt: 1 }} disabled={saving} onClick={() => setDraft({ id: entry.id, status: 'closed', response: '' })}>{t('casework.sendReply')}</Button>}
+        {entry.status !== 'closed' && <Button sx={{ mt: 1 }} disabled={saving} onClick={() => setDraft({ original: entry, status: 'closed', response: '' })}>{t('casework.sendReply')}</Button>}
       </Paper>)}
       {!page.items.length && <Typography>{t('casework.noCases')}</Typography>}
       <CursorPaginationControls nextCursor={page.nextCursor} loading={page.loadingMore} error={page.loadMoreError} onLoadMore={page.loadMore} onReload={page.reload} />

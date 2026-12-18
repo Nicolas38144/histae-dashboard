@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { Button } from '@mui/material';
 import { useOutletContext } from 'react-router-dom';
 import type { AdminSession, RevenuePeriod } from '../api/types';
 import { getStoreBilling } from '../api/store-billing';
@@ -16,12 +17,8 @@ export default function StoreBilling() {
   const [period, setPeriod] = useState<RevenuePeriod>('last_30_days');
   const load = useCallback(() => getStoreBilling(period), [period]);
   const { data, loading, error, reload } = useAsyncData(load);
-  useEffect(() => {
-    const interval = window.setInterval(reload, 30_000);
-    return () => window.clearInterval(interval);
-  }, [reload]);
   return <>
-    <PageHeader title={t('storeBilling.title')} description={t('storeBilling.description')} />
+    <PageHeader title={t('storeBilling.title')} description={t('storeBilling.description')} actions={<Button onClick={reload} disabled={loading}>{t('common.refresh')}</Button>} />
     <AsyncState loading={loading && !data} error={error} onRetry={reload} />
     {data && <StoreBillingPanels data={data} period={period} setPeriod={setPeriod} />}
     {session.role === 'superadmin' && <StoreFinanceImport onImported={reload} />}

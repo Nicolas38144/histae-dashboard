@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { AdminSession, DataSubjectRequest } from '../../api/types';
-import { retryErasure, updateDataRequest } from '../../api/admin';
+import { unchangedInQueue, useDraftGuard } from '../../auth/drafts';
+import { getDataRequests, retryErasure, updateDataRequest } from '../../api/admin';
 import { errorMessage } from '../../api/client';
 import { useNotification } from '../../components/notification-context';
 import { LocalizedError, t } from '../../i18n/core';
@@ -20,6 +21,11 @@ export function usePrivacyRequestAction(role: AdminSession['role'], onUpdated: (
   const setNotes = (notes: string) => setDraft(current => current ? { ...current, notes } : null);
   const setResponse = (response: string) => setDraft(current => current ? { ...current, response } : null);
 
+  const recheck = useDraftGuard(!!draft, async () => !!draft && unchangedInQueue(draft.request, async cursor => {
+    const page = await getDataRequests(draft.request.status, cursor);
+    return { items: page.requests, next_cursor: page.next_cursor };
+  }));
+
   const submit = async () => {
     if (!draft || pending.current) return;
     const validation = validatePrivacyAction(draft, role);
@@ -30,6 +36,7 @@ export function usePrivacyRequestAction(role: AdminSession['role'], onUpdated: (
     pending.current = true;
     setSaving(true);
     try {
+      await recheck();
       if (draft.status === 'retry') {
         const eventId = draft.request.erasure?.event_id;
         if (!eventId) throw new LocalizedError('privacyRequests.thisJobIsNoLongerAvailableRefreshTheList');

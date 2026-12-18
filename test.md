@@ -33,12 +33,19 @@ pnpm run test:webauthn
 ```
 
 Sur Debian, `pnpm exec playwright install --with-deps chromium` installe aussi les bibliothèques nécessaires.
-Playwright démarre Vite sur `http://localhost:4173` et simule l’API. Le test enregistre une clé d’accès
+Playwright démarre Vite sur `http://localhost:4173` (port réglable avec `PLAYWRIGHT_PORT`) et simule l’API. Le test enregistre une clé d’accès
 découvrable, la réutilise pour se connecter et vérifie que le stockage navigateur ne reçoit pas de jeton. Traces
 et captures sont conservées en cas d’échec. La validation sur la cible couvre séparément le cookie réel,
 l’origine HTTPS, la vérification serveur et les clés physiques.
 
+Le second parcours vérifie aussi le masquage d’un dialogue juridique, la reprise de son brouillon et le
+verrouillage local après rechargement. La CI ne publie ni traces ni captures. Voir les
+[contrôles obligatoires](docs/consolidation.md#protections-de-branche).
+
 ## Vérification de l’API locale
+
+Utiliser une API isolée, une base jetable et des données fictives. Ne jamais relayer une API de production
+via la boucle locale. Exécuter cette vérification séparément de la CI des pull requests.
 
 ```bash
 HISTAE_REAL_API_URL=http://127.0.0.1:8080 pnpm run test:e2e:real

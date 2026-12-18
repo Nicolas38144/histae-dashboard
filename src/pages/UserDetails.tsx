@@ -122,7 +122,7 @@ function UserDetailsForId({ id, accessReason }: { id: string; accessReason: stri
         description={t("userDetails.accountDetailsAndActivity")}
         actions={user && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-            <IdentityCorrectionButton user={user} role={session.role} onUpdated={userState.reload} />
+            <IdentityCorrectionButton accessReason={accessReason} user={user} role={session.role} onUpdated={userState.reload} />
             {canChangeRole && <Button variant="outlined" onClick={() => setAction('role')}>
               {user.role === 'admin' ? t("userDetails.removeAdminPermissions") : t("common.promoteToAdmin")}
             </Button>}

@@ -60,6 +60,11 @@ correspondantes. Les anciennes preuves sont conservées.
 
 Le dashboard envoie le type, la version affichée, la nouvelle version, sa date et la référence de validation à
 `PATCH /api/admin/legal/documents`. En cas de conflit, actualiser la liste avant de décider à nouveau.
+
+Le superadmin peut ouvrir **Historique des documents**. Tant que l’API ne fournit pas de lecture sécurisée,
+le dashboard signale cette indisponibilité. Une version réservée ne prouve aucune publication. Les informations
+manquantes restent inconnues. Le mode strict apparaît comme non communiqué si le catalogue l’omet.
+La modification de ce mode attend une commande dédiée de l’API.
 Pour une première publication, la version attendue est nulle. Il faut publier les quatre documents pour ouvrir
 le catalogue public. Une ancienne édition peut ne pas avoir de référence connue. Pour corriger un texte déjà publié, lui attribuer une nouvelle version.
 
@@ -136,7 +141,7 @@ n’existe plus en base. Les routes POST `/api/admin/outbox/:id/retry` et `/api/
 requièrent une authentification récente. Un admin saisit un motif de 3 à 500 caractères.
 
 **SMS Sweego** affiche les limites OTP par numéro, les compteurs agrégés, l’état de suspension et l’alerte de
-pic. Le statut est relu toutes les 30 secondes. Le superadmin peut suspendre ou reprendre les envois après
+pic. Utiliser **Actualiser** pour relire le statut. Le superadmin peut suspendre ou reprendre les envois après
 confirmation et avec une authentification récente. La mutation transmet la version affichée. Une suspension
 imposée par la configuration serveur reste prioritaire.
 

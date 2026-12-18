@@ -79,6 +79,42 @@ test('registers and reuses a discoverable passkey with a virtual authenticator',
   expect(verifications[0]).toMatchObject({ bootstrap_token: 'bootstrap-fixture', challenge_id: 'bootstrap-challenge' });
   expect(verifications[1]).toMatchObject({ challenge_id: 'login-challenge' });
   expect(JSON.stringify(verifications)).toContain('public-key');
-  await expect.poll(() => page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })))
-    .toEqual({ local: 0, session: 0 });
+  await expect.poll(() => page.evaluate(() => ({ local: Object.keys(localStorage).sort(), session: sessionStorage.length })))
+    .toEqual({ local: ['histae.session.activity', 'histae.session.epoch'], session: 0 });
+});
+
+test('conceals an open legal editor and keeps it only until the session is locked', async ({ page }) => {
+  const documents = [
+    'terms_of_service_acceptance', 'privacy_notice_acknowledgement', 'sensitive_data_consent', 'location_consent',
+  ].map(consent_type => ({
+    consent_type, required_document_version: 'v1', review_reference: null, document_date: null,
+    document_language: 'fr', document_url: 'https://example.org/' + consent_type,
+  }));
+  let checks = 0;
+  await page.route('**/api/admin/**', route => {
+    if (route.request().url().endsWith('/auth/session')) {
+      checks++;
+      return route.fulfill({ json: adminSession });
+    }
+    if (route.request().url().endsWith('/legal/documents')) return route.fulfill({ json: { documents } });
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/legal-documents');
+  await page.getByText('Changer la version').first().click();
+  const field = page.getByLabel('Nouvelle version');
+  await field.fill('draft-version');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect(field).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await page.getByRole('button', { name: 'Reprendre la session' }).click();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue('draft-version');
+  await page.evaluate(() => localStorage.setItem('histae.session.activity', String(Date.now() - 16 * 60_000)));
+  const before = checks;
+  await page.reload();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(checks).toBe(before);
+  await page.goto('/legal-documents');
+  await expect(page).toHaveURL(/\/login$/);
+  expect(checks).toBe(before);
 });

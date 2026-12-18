@@ -2,4 +2,5 @@ allowBuilds:
   esbuild: true
   msw: true
 overrides:
+  follow-redirects: 1.16.2
   yaml: 1.10.3

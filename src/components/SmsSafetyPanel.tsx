@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Paper, Typography } from '@mui/material';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { getSmsSafety, setSmsSuspension } from '../api/admin';
 import { errorMessage } from '../api/client';
 import { useAsyncData } from '../hooks/useAsyncData';
@@ -15,10 +15,6 @@ export function SmsSafetyPanel({ canManage }: { canManage: boolean }) {
   const [confirm, setConfirm] = useState<{ suspended: boolean; version: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
-  useEffect(() => {
-    const interval = window.setInterval(reload, 30_000);
-    return () => window.clearInterval(interval);
-  }, [reload]);
   const targetSuspended = data ? !data.manual_suspended : true;
   const act = async () => {
     if (!data || !confirm || saving || confirm.version !== data.version) return;
@@ -38,6 +34,7 @@ export function SmsSafetyPanel({ canManage }: { canManage: boolean }) {
   };
   return (
     <Paper variant="outlined" sx={{ p: 3 }}>
+      <Button onClick={reload} disabled={loading || saving}>{t('common.refresh')}</Button>
       <AsyncState loading={loading && !data} error={error} onRetry={reload} />
       {actionError !== null && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(actionError)}</Alert>}
       {data && <>

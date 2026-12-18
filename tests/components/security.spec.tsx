@@ -18,6 +18,10 @@ const apiUrl = 'http://localhost/api';
 
 describe('passkey management screen', () => {
   beforeEach(() => {
+    server.use(
+      http.get(`${apiUrl}/admin/auth/sessions`, () => HttpResponse.json([])),
+      http.get(`${apiUrl}/admin/auth/events`, () => HttpResponse.json({ events: [], next_cursor: null })),
+    );
     webauthn.register.mockResolvedValue({
       id: 'new-credential-fixture',
       rawId: 'new-credential-fixture',

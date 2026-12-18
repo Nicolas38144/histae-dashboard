@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
-import { correctProfileIdentity } from '../../api/admin';
+import { useDraftGuard } from '../../auth/drafts';
+import { correctProfileIdentity, getUser } from '../../api/admin';
 import { errorMessage } from '../../api/client';
 import type { AdminSession, AdminUserDetail, ProfileIdentityCorrection } from '../../api/types';
 import { useNotification } from '../../components/notification-context';
@@ -10,8 +11,9 @@ import { useLocale } from '../../i18n/useLocale';
 import { clearUserNames } from '../../utils/userNames';
 import { latestAdultBirthdate, validIdentityCorrection } from './identity-correction';
 
-export function IdentityCorrectionButton({ user, role, onUpdated }: {
+export function IdentityCorrectionButton({ user, role, onUpdated, accessReason }: {
   user: AdminUserDetail;
+  accessReason?: string;
   role: AdminSession['role'];
   onUpdated: () => void;
 }) {
@@ -22,6 +24,13 @@ export function IdentityCorrectionButton({ user, role, onUpdated }: {
   const pending = useRef(false);
   const { showNotification } = useNotification();
   const canCorrect = role === 'superadmin' || user.role === 'user';
+
+  const validate = useDraftGuard(!!draft, async () => {
+    const current = await getUser(user.user_id, accessReason);
+    return current.user_id === user.user_id && current.role === user.role
+      && current.firstname === user.firstname && current.birthdate === user.birthdate && current.sex === user.sex
+      && JSON.stringify(current.consents) === JSON.stringify(user.consents);
+  });
 
   const open = () => {
     setFailure(null);
@@ -34,6 +43,7 @@ export function IdentityCorrectionButton({ user, role, onUpdated }: {
     setSaving(true);
     setFailure(null);
     try {
+      await validate();
       await correctProfileIdentity(user.user_id, draft);
       clearUserNames();
       setDraft(null);

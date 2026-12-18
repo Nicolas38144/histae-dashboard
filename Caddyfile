@@ -56,6 +56,11 @@ import caddy-common.caddy
 	# Keep /api, query, cookies and Origin intact; API errors never use the SPA fallback.
 	handle /api/* {
 		header >Cache-Control no-store
+		# A late invalid-session response must not clear a newer HttpOnly cookie.
+		header {
+			-Set-Cookie
+			match status 401
+		}
 		reverse_proxy {$HISTAE_API_UPSTREAM:http://api:8080} {
 			header_up Host {upstream_hostport}
 			header_up X-Real-IP {client_ip}

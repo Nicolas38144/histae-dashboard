@@ -2347,7 +2347,7 @@
     },
     {
       "name": "follow-redirects",
-      "version": "1.16.1",
+      "version": "1.16.2",
       "license": "MIT",
       "ecosystem": "npm",
       "metadata_source": "Installed package.json license field"
@@ -3222,7 +3222,7 @@
     },
     {
       "name": "react-router",
-      "version": "7.18.4",
+      "version": "7.18.8",
       "license": "MIT",
       "ecosystem": "npm",
       "metadata_source": "Installed package.json license field"
@@ -3236,7 +3236,7 @@
     },
     {
       "name": "react-router-dom",
-      "version": "7.18.4",
+      "version": "7.18.8",
       "license": "MIT",
       "ecosystem": "npm",
       "metadata_source": "Installed package.json license field"

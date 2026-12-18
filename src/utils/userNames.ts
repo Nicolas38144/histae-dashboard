@@ -1,4 +1,7 @@
+import { ADMIN_SESSION_CHANGED_EVENT } from '../auth/session';
 import { getUserNames } from '../api/admin';
+
+window.addEventListener(ADMIN_SESSION_CHANGED_EVENT, clearUserNames);
 
 const MAX_CACHED_NAMES = 1_000;
 const NAME_TTL_MS = 5 * 60_000;

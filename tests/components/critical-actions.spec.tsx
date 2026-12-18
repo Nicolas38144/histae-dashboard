@@ -245,6 +245,7 @@ describe('critical dashboard actions', () => {
   it('appends cursor pages without losing the original access-log search', async () => {
     const user = userEvent.setup();
     const cursors: Array<string | null> = [];
+    server.use(http.get(`${apiUrl}/admin/users`, () => HttpResponse.json({ users: [], next_cursor: null })));
     server.use(http.get(`${apiUrl}/admin/data-access-logs`, ({ request }) => {
       const url = new URL(request.url);
       const cursor = url.searchParams.get('cursor');

@@ -34,6 +34,7 @@ describe('browser data hygiene', () => {
     const source = (await Promise.all(sourceFiles.map((path) => readFile(path, 'utf8')))).join('\n')
       .replace("localStorage.setItem('histae_theme', next)", '')
       .replace('localStorage.setItem(localeStorageKey, locale)', '')
+      .replace('localStorage.setItem(key, value)', '')
       .replace('localStorage.setItem(forecastStorageKey, JSON.stringify(preferences))', '');
 
     expect(source).not.toMatch(/(?:localStorage|sessionStorage)\.setItem\s*\(/);

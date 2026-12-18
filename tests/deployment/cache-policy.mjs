@@ -13,6 +13,7 @@ const upstream = createServer((request, response) => {
   const status = Number(new URL(request.url, 'http://localhost').searchParams.get('status') ?? 200);
   response.writeHead(status, {
     'Content-Type': 'application/json',
+    'Set-Cookie': 'fixture=; Max-Age=0; Path=/; HttpOnly',
     'Cache-Control': 'public, max-age=31536000',
     'CDN-Cache-Control': 'public, max-age=31536000',
     'Cloudflare-CDN-Cache-Control': 'public, max-age=31536000',
@@ -76,6 +77,18 @@ try {
     assert.equal(response.status, status, url);
     assert.equal(response.headers.get('cache-control'), 'no-store', url);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff', url);
+    if (url.startsWith('/api/')) {
+      assert.equal(response.headers.has('set-cookie'), status !== 401, url);
+    }
+    if (status === 200) {
+      assert.equal(response.headers.get('x-frame-options'), 'DENY', url);
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer', url);
+      assert.match(response.headers.get('permissions-policy') ?? '', /camera=\(\)/, url);
+      const csp = response.headers.get('content-security-policy') ?? '';
+      for (const rule of ["default-src 'self'", "script-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
+        assert.ok(csp.split(';').map(part => part.trim()).includes(rule), rule);
+      }
+    }
     for (const header of ['cdn-cache-control', 'cloudflare-cdn-cache-control', 'surrogate-control', 'expires']) {
       assert.equal(response.headers.get(header), null, `${url}: ${header}`);
     }

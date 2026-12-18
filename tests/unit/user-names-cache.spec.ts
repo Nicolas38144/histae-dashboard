@@ -1,3 +1,4 @@
+import { unlockAdminSession } from '../../src/auth/session';
 import { clearUserNames, resolveUserName } from '../../src/utils/userNames';
 
 const lookup = vi.hoisted(() => vi.fn());
@@ -44,6 +45,13 @@ describe('session-only name cache', () => {
     expect(await resolve('missing')).toEqual({ status: 'unresolved' });
     expect(await resolve('missing')).toEqual({ status: 'found', firstname: null });
     expect(lookup).toHaveBeenCalledTimes(3);
+  });
+
+  it('isolates cached names across administrator generations', async () => {
+    expect(await resolve('user-a')).toEqual({ status: 'found', firstname: 'Alice' });
+    unlockAdminSession();
+    lookup.mockResolvedValueOnce([{ user_id: 'user-a', firstname: 'Bob' }]);
+    expect(await resolve('user-a')).toEqual({ status: 'found', firstname: 'Bob' });
   });
 
   it('caps the cache at one thousand names and evicts the least recently used entry', async () => {

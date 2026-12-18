@@ -1,3 +1,4 @@
+import { useDraftGuard } from '../auth/drafts';
 import { useRememberedState } from '../hooks/list-memory';
 import { useLocale } from '../i18n/useLocale';
 import { t } from '../i18n/core';
@@ -109,10 +110,16 @@ export default function ContentModeration() {
     }
   };
 
+  const validate = useDraftGuard(!!detail, async () => {
+    if (!detail) return false;
+    const current = await getModerationDetail(detail.case_id, accessReason.trim());
+    return current.case_id === detail.case_id && current.version === detail.version && current.status === detail.status;
+  });
   const review = async (decision: 'approved' | 'rejected') => {
     if (!detail) return;
     setSaving(true);
     try {
+      await validate();
       await reviewModerationCase(detail, decision, reason.trim());
       showNotification(decision === 'approved' ? t("common.contentApproved") : t("common.contentRejected"), 'success');
       setDetail(null);

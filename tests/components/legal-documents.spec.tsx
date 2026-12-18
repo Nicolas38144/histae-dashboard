@@ -1,6 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { legalCapabilities, type LegalEvent } from '../../src/features/legal/history';
+import { notifyAdminSessionExpired } from '../../src/auth/session';
 import App from '../../src/App';
 import { NotifierProvider } from '../../src/components/Notifier';
 import LegalDocuments from '../../src/pages/LegalDocuments';
@@ -184,5 +186,97 @@ describe('Legal documents', () => {
     expect(await dialog.findByText(message)).toBeVisible();
     expect(dialog.getByLabelText('Nouvelle version')).toHaveValue('v2');
     expect(patch).toHaveBeenCalledTimes(1);
+  });
+});
+describe('legal history and session boundary', () => {
+  afterEach(() => { delete legalCapabilities.history; });
+
+  it('distinguishes unavailable history and unknown strict mode', async () => {
+    server.use(http.get(read, () => HttpResponse.json({ documents })));
+    renderDashboard(<LegalDocuments />);
+    await userEvent.click(await screen.findByText('Historique des documents'));
+    expect(await screen.findByText(/ne donne pas accès/)).toBeVisible();
+    expect(await screen.findAllByText('Mode strict · Non communiqué')).toHaveLength(4);
+  });
+
+  it('does not invoke a history reader for an ordinary admin', () => {
+    const load = vi.fn();
+    legalCapabilities.history = load;
+    renderDashboard(<LegalDocuments />, { session: { ...adminSession, role: 'admin' } });
+    expect(screen.queryByText('Historique des documents')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('paginates distinct event types without filling in missing dates or actors', async () => {
+    server.use(http.get(read, () => HttpResponse.json({ documents: documents.map(d => ({ ...d, require_explicit: true })) })));
+    const base = { document: 'location_consent', version: 'v1' } as const;
+    const entries: LegalEvent[] = [
+      { ...base, kind: 'reservation', id: 'a' },
+      { ...base, kind: 'publication', id: 'b', previous: null, date: null, at: null, actor: null, reference: 'R1' },
+      { ...base, kind: 'correction', id: 'c', previousReference: 'R1', reference: 'R2', actor: 'admin-id', at: null },
+    ];
+    const load = vi.fn(async (cursor?: string) => cursor
+      ? { items: entries.slice(1), nextCursor: null }
+      : { items: entries.slice(0, 1), nextCursor: 'next' });
+    legalCapabilities.history = load;
+    renderDashboard(<LegalDocuments />);
+    expect(await screen.findAllByText('Mode strict · Activé')).toHaveLength(4);
+    await userEvent.click(screen.getByText('Historique des documents'));
+    expect(await screen.findByText(/Version historique réservée/)).toBeVisible();
+    expect(screen.queryByText(/Date de publication/)).toBeNull();
+    await userEvent.click(screen.getByText('Charger la suite'));
+    expect(await screen.findByText(/Correction de référence/)).toBeVisible();
+    expect(screen.getByText('Date de publication · —')).toBeVisible();
+    expect(screen.getByText(/Administrateur · admin-id/)).toBeVisible();
+    expect(load).toHaveBeenLastCalledWith('next', expect.anything());
+  });
+
+  it('shows an empty result only after a successful read and handles a failed refresh', async () => {
+    server.use(http.get(read, () => HttpResponse.json({ documents })));
+    legalCapabilities.history = vi.fn().mockResolvedValueOnce({ items: [], nextCursor: null }).mockRejectedValueOnce(new Error());
+    renderDashboard(<LegalDocuments />);
+    await userEvent.click(screen.getByText('Historique des documents'));
+    expect(await screen.findByText('Aucun événement enregistré.')).toBeVisible();
+    await userEvent.click(screen.getAllByText('Actualiser').at(-1)!);
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByText('Aucun événement enregistré.')).toBeNull();
+  });
+
+  it.each(['same', 'account', 'role', 'reauthenticated', 'expired', 'changed'] as const)('checks the suspended draft on %s', async mode => {
+    const user = userEvent.setup();
+    let session = adminSession;
+    let version = 'v1';
+    const patch = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(http.get('http://localhost/api/admin/auth/session', () => HttpResponse.json(session)),
+      http.get(read, () => HttpResponse.json({ documents: documents.map(d => ({ ...d, required_document_version: version })) })),
+      http.patch(write, patch));
+    window.history.replaceState({}, '', '/legal-documents');
+    render(<App />);
+    await user.click((await screen.findAllByText('Changer la version'))[0]);
+    await user.type(screen.getByLabelText('Nouvelle version'), 'draft-version');
+    await user.type(screen.getByLabelText(/Référence de validation/), 'private-reference');
+    await user.click(screen.getByRole('checkbox'));
+    act(() => window.dispatchEvent(new Event('pagehide')));
+    expect(document.documentElement).toHaveAttribute('data-admin-hidden');
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('private-reference');
+    if (mode === 'expired') {
+      act(() => notifyAdminSessionExpired());
+      await waitFor(() => expect(screen.queryByDisplayValue('private-reference')).toBeNull());
+      return;
+    }
+    if (mode === 'account') session = { ...adminSession, user_id: 'other' };
+    if (mode === 'reauthenticated') session = { ...adminSession, authenticated_at: new Date().toISOString() };
+    if (mode === 'role') session = { ...adminSession, role: 'admin' };
+    if (mode === 'changed') version = 'v2';
+    await user.click(await screen.findByRole('button', { name: 'Reprendre la session' }));
+    await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-admin-hidden'));
+    if (mode === 'same') {
+      expect(screen.getByDisplayValue('private-reference')).toBeVisible();
+      version = 'v3';
+      await user.click(screen.getByText('Publier la version'));
+      expect(await screen.findByText(/brouillon a été supprimé/)).toBeVisible();
+    }
+    expect(screen.queryByDisplayValue('private-reference')).toBeNull();
+    expect(patch).not.toHaveBeenCalled();
   });
 });

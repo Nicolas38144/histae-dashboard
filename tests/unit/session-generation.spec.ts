@@ -1,0 +1,48 @@
+import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { api } from '../../src/api/client';
+import { isAdminSessionLocked, unlockAdminSession, UNCERTAIN_MUTATION_EVENT } from '../../src/auth/session';
+
+it('aborts pending reads on rotation, even when the caller supplied a signal', async () => {
+  const caller = new AbortController();
+  const read = api.get('/admin/users', {
+    signal: caller.signal,
+    adapter: config => new Promise((_resolve, reject) => {
+      config.signal?.addEventListener?.('abort', () => reject(new axios.CanceledError()));
+    }),
+  });
+  unlockAdminSession();
+  await expect(read).rejects.toMatchObject({ code: 'ERR_CANCELED' });
+  expect(caller.signal.aborted).toBe(false);
+});
+
+it.each([200, 401])('discards late %i writes without invalidating the new session', async status => {
+  let complete!: () => void;
+  const write = api.patch('/admin/legal/documents', {}, {
+    adapter: config => new Promise((resolve, reject) => {
+      complete = () => {
+        const response: AxiosResponse = {
+          config, status, statusText: '', headers: {}, data: { error: { code: 'admin_session_invalid' } },
+        };
+        if (status === 401) reject(new AxiosError('stale', 'ERR_BAD_REQUEST', config, null, response));
+        else resolve(response);
+      };
+    }),
+  });
+  unlockAdminSession();
+  complete();
+  await expect(write).rejects.toMatchObject({ code: 'ERR_CANCELED' });
+  expect(isAdminSessionLocked()).toBe(false);
+});
+
+it('requests reconciliation once after an uncertain write, without retrying', async () => {
+  const reconcile = vi.fn();
+  const adapter = vi.fn(config => Promise.reject(new AxiosError('timeout', 'ECONNABORTED', config)));
+  window.addEventListener(UNCERTAIN_MUTATION_EVENT, reconcile);
+  try {
+    await expect(api.patch('/admin/legal/documents', {}, { adapter })).rejects.toThrow('timeout');
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(adapter).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener(UNCERTAIN_MUTATION_EVENT, reconcile);
+  }
+});
