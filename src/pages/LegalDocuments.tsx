@@ -233,7 +233,7 @@ function ReviewDialog({ doc, close, saved }: DialogProps) {
 }
 
 function PublishDialog({ doc, close, saved }: DialogProps) {
-  const [draft, setDraft] = useState('');
+  const [version, setVersion] = useState('');
   const [date, setDate] = useState('');
   const [reference, setReference] = useState('');
   const review = reference.trim();
@@ -241,11 +241,9 @@ function PublishDialog({ doc, close, saved }: DialogProps) {
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
-  const version = draft.trim();
-  const unchanged = version === doc.required_document_version;
-  const selected = doc.editions?.find(e => e.version === version);
-  const validVersion = !!selected && !unchanged;
-  const valid = validReview && validVersion && (!date || validDocumentDate(date));
+  const choices = doc.editions?.filter(e => e.version !== doc.required_document_version) ?? [];
+  const selected = choices.find(e => e.version === version);
+  const valid = validReview && !!selected && (!date || validDocumentDate(date));
   const mandatory = doc.consent_type === 'terms_of_service_acceptance' || doc.consent_type === 'privacy_notice_acknowledgement';
 
   const validate = useEditionGuard(doc);
@@ -271,19 +269,17 @@ function PublishDialog({ doc, close, saved }: DialogProps) {
           onSubmit={event => { event.preventDefault(); void submit(); }}>
           <Typography sx={{ overflowWrap: 'anywhere' }}>{currentVersion(doc)}</Typography>
           <Alert severity="warning">{t(mandatory ? 'legal.mandatory' : 'legal.optional')}</Alert>
-          {doc.editions?.filter(e => e.version !== doc.required_document_version).map(edition =>
-            <Button key={edition.version} disabled={saving} sx={{ overflowWrap: 'anywhere', textTransform: 'none' }}
-              onClick={() => { setDraft(edition.version); setConfirmed(false); setFailure(null); }}>{edition.version}</Button>)}
-          {!doc.editions?.length && <Alert severity="error">{t('legal.archiveUnavailable')}</Alert>}
+          {choices.map(edition =>
+            <Button key={edition.version} aria-pressed={version === edition.version}
+              variant={version === edition.version ? 'contained' : 'outlined'}
+              disabled={saving} sx={{ overflowWrap: 'anywhere', textTransform: 'none' }}
+              onClick={() => { setVersion(edition.version); setConfirmed(false); setFailure(null); }}>{edition.version}</Button>)}
+          {!choices.length && <Alert severity="error">{t('legal.archiveUnavailable')}</Alert>}
           {selected?.translations.map(item =>
             <Box key={item.language} sx={{ overflowWrap: 'anywhere' }}>
               <Link href={item.url} target="_blank" rel="noopener noreferrer">{t('legal.translationLink', { language: item.language.toUpperCase(), url: item.url })}</Link>
               <Typography variant="body2">{t('legal.sha256', { digest: item.sha256 })}</Typography>
             </Box>)}
-          <TextField autoFocus label={t('legal.next')} disabled={saving} value={draft}
-            onChange={event => { setDraft(event.target.value); setConfirmed(false); setFailure(null); }}
-            error={!!draft && !validVersion}
-            helperText={t(unchanged ? 'legal.unchanged' : 'legal.format')} />
           <TextField type="date" label={t('legal.date')} slotProps={{ inputLabel: { shrink: true } }}
             disabled={saving} value={date} error={!!date && !validDocumentDate(date)}
             onChange={event => { setDate(event.target.value); setConfirmed(false); }} />

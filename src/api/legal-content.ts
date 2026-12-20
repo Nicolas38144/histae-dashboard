@@ -1,9 +1,10 @@
 import { locales, type Locale } from '../i18n/catalogs';
 import { LocalizedError } from '../i18n/core';
 import { api } from './client';
+import { archiveSlugs } from './legal-documents';
 
 export const slugs = [
-  'terms-of-use', 'privacy-policy', 'sensitive-data-consent', 'location-consent',
+  ...Object.values(archiveSlugs),
   'acceptable-use-policy', 'law-enforcement-policy',
 ] as const;
 export type DocumentSlug = typeof slugs[number];

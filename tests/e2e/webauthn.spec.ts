@@ -111,15 +111,15 @@ test('conceals an open legal editor and keeps it only until the session is locke
   });
   await page.goto('/legal-documents');
   await page.getByText('Changer la version').first().click();
-  const field = page.getByLabel('Nouvelle version');
-  await field.pressSequentially('draft-version');
+  const field = page.getByLabel(/Référence de validation juridique/);
+  await field.pressSequentially('draft-reference');
   await expect.poll(() => renewals).toBe(1);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   await expect(field).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   await expect.poll(() => checks).toBeGreaterThan(1);
   await expect(field).toBeVisible();
-  await expect(field).toHaveValue('draft-version');
+  await expect(field).toHaveValue('draft-reference');
   expect(renewals).toBe(1);
   await page.evaluate(() => localStorage.setItem('histae.session.activity', String(Date.now() - 16 * 60_000)));
   const before = checks;

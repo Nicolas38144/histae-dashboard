@@ -107,15 +107,11 @@ describe('Legal documents', () => {
     expect(within(cards[0]).getByRole('link')).toHaveAttribute('href', documents[0].document_url);
     await user.click(within(cards[0]).getByRole('button', { name: 'Changer la version' }));
     const dialog = within(screen.getByRole('dialog'));
-    const input = dialog.getByLabelText('Nouvelle version');
     const publish = dialog.getByRole('button', { name: 'Publier la version' });
-    for (const invalid of ['ed-1111111111111111111111111111111111111111', 'v 2', ' ']) {
-      await user.clear(input);
-      await user.type(input, invalid);
-      expect(dialog.getByRole('checkbox')).toBeDisabled();
-    }
-    await user.clear(input);
-    await user.type(input, ' ed-2222222222222222222222222222222222222222 ');
+    expect(dialog.queryByRole('button', { name: documents[0].required_document_version })).not.toBeInTheDocument();
+    expect(dialog.getByRole('checkbox')).toBeDisabled();
+    expect(dialog.queryByLabelText('Nouvelle version')).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'ed-2222222222222222222222222222222222222222' }));
     expect(dialog.getAllByText(/SHA-256/)).toHaveLength(4);
     expect(dialog.getByRole('checkbox')).toBeDisabled();
     await user.type(dialog.getByLabelText(/Référence de validation/), 'DPO-2');
@@ -200,7 +196,7 @@ describe('Legal documents', () => {
     expect(screen.queryByText('Modifier le mode strict')).toBeNull();
     await user.click(within(cards[0]).getByRole('button', { name: 'Première publication' }));
     const dialog = within(screen.getByRole('dialog'));
-    await user.type(dialog.getByLabelText('Nouvelle version'), 'ed-1111111111111111111111111111111111111111');
+    await user.click(dialog.getByRole('button', { name: 'ed-1111111111111111111111111111111111111111' }));
     const review = dialog.getByLabelText(/Référence de validation/);
     await user.type(review, '   ');
     expect(dialog.getByRole('checkbox')).toBeDisabled();
@@ -225,12 +221,12 @@ describe('Legal documents', () => {
     await user.click(within((await screen.findAllByRole('article'))[3]).getByRole('button', { name: 'Changer la version' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/fonctionnalités liées/)).toBeVisible();
-    await user.type(dialog.getByLabelText('Nouvelle version'), 'ed-2222222222222222222222222222222222222222');
+    await user.click(dialog.getByRole('button', { name: 'ed-2222222222222222222222222222222222222222' }));
     await user.type(dialog.getByLabelText(/Référence de validation/), 'DPO-2');
     await user.click(dialog.getByRole('checkbox'));
     await user.click(dialog.getByRole('button', { name: 'Publier la version' }));
     expect(await dialog.findByText(message)).toBeVisible();
-    expect(dialog.getByLabelText('Nouvelle version')).toHaveValue('ed-2222222222222222222222222222222222222222');
+    expect(dialog.getByRole('button', { name: 'ed-2222222222222222222222222222222222222222', pressed: true })).toBeVisible();
     expect(patch).toHaveBeenCalledTimes(1);
   });
 });
@@ -428,7 +424,7 @@ describe('legal history and session boundary', () => {
     window.history.replaceState({}, '', '/legal-documents');
     render(<App />);
     await user.click((await screen.findAllByText('Changer la version'))[0]);
-    await user.type(screen.getByLabelText('Nouvelle version'), 'ed-dddddddddddddddddddddddddddddddddddddddd');
+    await user.click(screen.getByRole('button', { name: 'ed-dddddddddddddddddddddddddddddddddddddddd' }));
     await user.type(screen.getByLabelText(/Référence de validation/), 'private-reference');
     await user.click(screen.getByRole('checkbox'));
     act(() => window.dispatchEvent(new Event('pagehide')));

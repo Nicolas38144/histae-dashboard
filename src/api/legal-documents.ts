@@ -20,12 +20,12 @@ interface ArchivedEdition {
   translations: Translation[];
 }
 
-const archiveSlugs: Record<typeof kinds[number], string> = {
+export const archiveSlugs = {
   terms_of_service_acceptance: 'terms-of-use',
   privacy_notice_acknowledgement: 'privacy-policy',
   sensitive_data_consent: 'sensitive-data-consent',
   location_consent: 'location-consent',
-};
+} as const satisfies Record<typeof kinds[number], string>;
 
 function validEdition(item: ArchivedEdition, kind: string) {
   if (!item || item.consent_type !== kind || typeof item.version !== 'string'
