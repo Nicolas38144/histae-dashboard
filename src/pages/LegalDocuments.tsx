@@ -1,6 +1,6 @@
 import { LegalHistory } from '../features/legal/LegalHistory';
 import { useDraftGuard } from '../auth/drafts';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { useOutletContext } from 'react-router-dom';
 import { OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
@@ -23,6 +23,8 @@ import { domainLabel } from '../i18n/domain';
 import { useLocale } from '../i18n/useLocale';
 import { formatDateOnly } from '../utils/format';
 
+const ContentEditor = lazy(() => import('../features/legal/ContentEditor'));
+
 export default function LegalDocuments() {
   useLocale();
   const session = useOutletContext<AdminSession>();
@@ -40,6 +42,7 @@ function currentVersion(doc: LegalDocument) {
 function Catalog() {
   const { data, loading, error, reload } = useAsyncData(getLegalDocuments);
   const [selected, select] = useState<{ doc: LegalDocument; action: 'publish' | 'review' | 'mode' } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [revision, refreshHistory] = useState(0);
   const [conflict, setConflict] = useState(false);
   const { showNotification } = useNotification();
@@ -99,6 +102,10 @@ function Catalog() {
           ))}
         </Box>
       )}
+      <Button sx={{ mt: 2 }} variant="contained" onClick={() => setEditing(true)}>{t('editor.title')}</Button>
+      {editing && <Suspense fallback={<AsyncState error={null} loading />}>
+        <ContentEditor close={() => setEditing(false)} saved={() => { setEditing(false); saved(); }} />
+      </Suspense>}
       <LegalHistory revision={revision} />
       {selected?.action === 'mode' && <ModeDialog doc={selected.doc} close={() => select(null)} saved={saved} reconfirm={reconfirm} />}
       {selected?.action === 'publish' && <PublishDialog doc={selected.doc} close={() => select(null)} saved={saved} />}

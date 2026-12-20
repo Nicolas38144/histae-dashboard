@@ -7,10 +7,9 @@ pas de source maps. Pour examiner le build hors conteneur, utiliser `pnpm run bu
 
 ## Activer la publication des documents légaux
 
-Déployer d’abord l’API Rust `0ba1b42` ou une version compatible et vérifier l’application de
-`009_authorization.sql`. Une ancienne API prolonge la session lors des lectures et ne fournit pas
-les contrats du mode strict et des historiques. Pour une base antérieure à 007, suivre
-le guide `docs/database/legal-catalog.md` du dépôt API avant l’arrêt de l’ancienne API.
+Déployer la migration 012 de l'API, le reverse proxy et le site avant le dashboard.
+Suivre le guide `docs/database/legal-content-012.md` du dépôt API pour une base 011.
+L'éditeur de textes requiert les deux méthodes GET et PATCH sur `/api/admin/legal/content`.
 Aucune nouvelle variable n’est nécessaire dans le dashboard.
 La consultation administrative et la publication utilisent `/api/admin/legal/documents`.
 La correction de référence utilise `PATCH /api/admin/legal/documents/review-reference`.

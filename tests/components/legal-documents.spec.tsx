@@ -31,6 +31,44 @@ describe('Legal documents', () => {
     server.use(http.get(read, () => HttpResponse.json({ documents })));
   });
 
+  it('publishes the reviewed revision only after explicit confirmation', async () => {
+    const endpoint = 'http://localhost/api/admin/legal/content';
+    const translations = { fr: '# Texte', en: '# English', es: '# Español', it: '# Italiano' };
+    const texts = { ...translations, fr: '# Nouveau' };
+    const version = 'ed-' + '1'.repeat(40);
+    const revision = '4b9e36cc-0a1f-42c0-961e-cc7fbcc3190e';
+    const mutations: unknown[] = [];
+    server.use(
+      http.get('http://localhost/api/admin/auth/session', () => HttpResponse.json(adminSession)),
+      http.get(endpoint, () => HttpResponse.json({
+        slug: 'terms-of-use', active_version: 'v1', content_version: version, translations,
+        consent_type: 'terms_of_service_acceptance', history: [{ version, published_at: null }],
+        draft: mutations.length ? { revision, translations: texts, base_version: 'v1', in_review: true } : null,
+      })),
+      http.patch(endpoint, async ({ request }) => {
+        mutations.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    window.history.replaceState({}, '', '/legal-documents');
+    render(<NotifierProvider><App /></NotifierProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Éditer les textes' }, { timeout: 10000 }));
+    const dialog = within(await screen.findByRole('dialog', {}, { timeout: 10000 }));
+    fireEvent.change(await dialog.findByLabelText('Texte Markdown', {}, { timeout: 5000 }), { target: { value: texts.fr } });
+    expect(dialog.getByRole('heading', { name: 'Nouveau' })).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: 'Passer en validation' }));
+    fireEvent.change(await dialog.findByLabelText(/Référence de validation/, {}, { timeout: 5000 }), { target: { value: 'DPO-26' } });
+    const publish = dialog.getByRole('button', { name: 'Publier la version' });
+    expect(publish).toBeDisabled();
+    fireEvent.click(dialog.getByRole('checkbox', { name: /quatre traductions/ }));
+    fireEvent.click(publish);
+    const base = { slug: 'terms-of-use', expected_version: 'v1' };
+    await waitFor(() => expect(mutations).toEqual([
+      { ...base, draft_revision: null, action: 'review', translations: texts },
+      { ...base, draft_revision: revision, action: 'publish', review_reference: 'DPO-26', document_date: null },
+    ]));
+  });
+
   it('only gives superadmins access to publication', () => {
     expect(navigationGroups('admin', 'Documents légaux')).toHaveLength(0);
     expect(navigationGroups('superadmin', 'Documents légaux')).toHaveLength(1);

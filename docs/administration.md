@@ -47,22 +47,25 @@ a changé, fermer la fenêtre et actualiser la liste avant de décider à nouvea
 
 ### Publier une nouvelle édition
 
-1. Mettre à jour le texte et ses traductions aux URL configurées dans l’API. Vérifier les liens.
-2. Choisir **Première publication** ou **Changer la version** sur le document concerné. Saisir un identifiant inédit, par exemple
-   `2026-12-17.1`, et éventuellement la date du texte. Une date vide donne une édition sans date.
-3. Indiquer la référence de validation juridique de cette édition (1 à 128 caractères). Vérifier l’avertissement, confirmer la mise en ligne des textes et choisir **Publier la version**.
-   Vérifier la nouvelle version au retour dans le catalogue.
+1. Choisir **Éditer les textes** puis l'un des six documents. L'éditeur utilise
+   `GET` et `PATCH /api/admin/legal/content`. Sélectionner la langue avec les onglets.
+2. Préparer les quatre traductions Markdown, chacune avec un titre de niveau 1 et au
+   maximum 65 536 octets. Vérifier l'aperçu et le comparer au texte publié. Un brouillon
+   enregistré est privé. Toute modification demande une nouvelle validation.
+3. Choisir **Passer en validation**, contrôler chaque traduction et saisir la référence
+   de validation juridique. La date commune est facultative.
+4. Confirmer puis choisir **Publier la version**. Le serveur calcule la version et les
+   empreintes. Vérifier le lien de la nouvelle édition et la disponibilité de l'ancienne.
+   Si le texte ou le brouillon a changé ailleurs, relire la version courante avant de poursuivre.
 
-La publication prend effet immédiatement dans toutes les langues. Une nouvelle édition des conditions
-d’utilisation ou de la politique de confidentialité impose de renouveler l’accord pour retrouver l’accès
-complet. Les consentements aux données sensibles et à la localisation conditionnent les fonctionnalités
-correspondantes. Les anciennes preuves sont conservées.
+Les quatre documents de consentement suivent leur mode d'accord. Une nouvelle édition
+en mode strict peut exiger un nouvel accord. Les deux politiques informatives ne créent
+aucune demande de consentement. Les preuves existantes sont conservées.
 
-Le dashboard envoie le type, la version affichée, la nouvelle version, sa date et la référence de validation à
-`PATCH /api/admin/legal/documents`. En cas de conflit, actualiser la liste avant de décider à nouveau.
-
-Pour une première publication, la version attendue est nulle. Il faut publier les quatre documents pour ouvrir
-le catalogue public. Une ancienne édition peut ne pas avoir de référence connue. Pour corriger un texte déjà publié, lui attribuer une nouvelle version.
+Les cartes permettent aussi de choisir une édition déjà archivée par l'API et encore
+inutilisée via `PATCH /api/admin/legal/documents`. Pour une première publication, la
+version attendue est nulle. Publier les quatre documents pour ouvrir le catalogue public.
+Ne pas republier les textes à l'occasion de la migration 012.
 
 ### Consulter les historiques
 
