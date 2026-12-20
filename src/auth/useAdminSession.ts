@@ -59,10 +59,17 @@ export function useAdminSession() {
       setSession(null);
       setPhase('closed');
     };
-    const valid = () => active && !closed && syncSession();
+    const valid = () => active && !closed && syncSession(true);
     const schedule = () => {
       window.clearTimeout(deadline);
-      if (valid()) deadline = window.setTimeout(schedule, Math.max(1, remainingSessionTime()));
+      if (!valid()) return;
+      const remaining = remainingSessionTime();
+      if (remaining > 0) {
+        deadline = window.setTimeout(schedule, remaining);
+      } else {
+        conceal();
+        void verify();
+      }
     };
     // A background tab must not lock every tab at the old, pre-renewal deadline.
     // Only share confirmed deadlines in memory. A message never unlocks the UI.
@@ -107,12 +114,23 @@ export function useAdminSession() {
       const current = () => !controller.signal.aborted && generation === sessionGeneration() && valid();
       if (suspended) setPhase('checking');
       try {
-        const value = await sessionChecks[kind](controller.signal);
+        const before = owner;
+        let value = await sessionChecks[kind](controller.signal);
         if (!current()) return;
         if (typeof value?.user_id !== 'string' || !value.user_id || !['admin', 'superadmin'].includes(value.role)
           || typeof value.authenticated_at !== 'string' || !Number.isFinite(Date.parse(value.authenticated_at))
           || typeof value.expires_at !== 'string') {
           notifyAdminSessionExpired();
+          return;
+        }
+        // A renewal received during this read supersedes its older snapshot.
+        if (kind === 'passive' && owner && before !== owner && sameOwner(owner, value)
+          && Date.parse(owner.expires_at) > Date.parse(value.expires_at)) {
+          value = { ...value, expires_at: owner.expires_at };
+        }
+        if (!(Date.parse(value.expires_at) > Date.now())) {
+          // A delayed success cannot prove revocation in another tab.
+          notifyAdminSessionExpired(true);
           return;
         }
         setServerDeadline(value.expires_at);
@@ -124,7 +142,7 @@ export function useAdminSession() {
           discard();
         } else if (suspended && checks.size) {
           const results = await Promise.all([...checks].map(check => check()));
-          if (!current()) return;
+          if (!current() || !syncSession()) return;
           if (!results.every(Boolean)) discard('session.stale');
         }
         if (kind === 'activity' && owner && sameOwner(owner, value)) {
@@ -151,7 +169,7 @@ export function useAdminSession() {
       }
     };
     const activity = (event: Event) => {
-      if (!valid() || !event.isTrusted || document.visibilityState !== 'visible' || suspended || !owner) return;
+      if (!valid() || !syncSession() || !event.isTrusted || document.visibilityState !== 'visible' || suspended || !owner) return;
       if (Date.now() - lastInput < 1000) return;
       lastInput = Date.now();
       recordActivity();

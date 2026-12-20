@@ -132,6 +132,7 @@ export async function setUserComplimentaryPremium(userId: string, enabled: boole
 
 export async function correctProfileIdentity(userId: string, correction: ProfileIdentityCorrection): Promise<void> {
   await api.patch(`/admin/users/${userId}/profile-identity`, {
+    expected_identity_revision: correction.expected_identity_revision,
     firstname: correction.firstname.trim(),
     birthdate: correction.birthdate,
     sex: correction.sex,

@@ -23,18 +23,19 @@ export function IdentityCorrectionButton({ user, role, onUpdated, accessReason }
   const [failure, setFailure] = useState<unknown>(null);
   const pending = useRef(false);
   const { showNotification } = useNotification();
-  const canCorrect = role === 'superadmin' || user.role === 'user';
+  const canCorrect = !!user.identity_revision && (role === 'superadmin' || user.role === 'user');
 
   const validate = useDraftGuard(!!draft, async () => {
     const current = await getUser(user.user_id, accessReason);
     return current.user_id === user.user_id && current.role === user.role
+      && current.identity_revision === user.identity_revision
       && current.firstname === user.firstname && current.birthdate === user.birthdate && current.sex === user.sex
       && JSON.stringify(current.consents) === JSON.stringify(user.consents);
   });
 
   const open = () => {
     setFailure(null);
-    setDraft({ firstname: user.firstname ?? '', birthdate: user.birthdate?.slice(0, 10) ?? '', sex: user.sex, reason: '' });
+    setDraft({ expected_identity_revision: user.identity_revision ?? undefined, firstname: user.firstname ?? '', birthdate: user.birthdate?.slice(0, 10) ?? '', sex: user.sex, reason: '' });
   };
   const close = () => { if (!pending.current) setDraft(null); };
   const submit = async () => {

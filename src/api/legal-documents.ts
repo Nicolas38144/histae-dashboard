@@ -8,7 +8,41 @@ const kinds = [
   'sensitive_data_consent', 'location_consent',
 ] as const;
 
+interface Translation {
+  language: Locale;
+  url: string;
+  sha256: string;
+}
+
+interface ArchivedEdition {
+  version: string;
+  consent_type: typeof kinds[number];
+  translations: Translation[];
+}
+
+const archiveSlugs: Record<typeof kinds[number], string> = {
+  terms_of_service_acceptance: 'terms-of-use',
+  privacy_notice_acknowledgement: 'privacy-policy',
+  sensitive_data_consent: 'sensitive-data-consent',
+  location_consent: 'location-consent',
+};
+
+function validEdition(item: ArchivedEdition, kind: string) {
+  if (!item || item.consent_type !== kind || typeof item.version !== 'string'
+    || !/^ed-[0-9a-f]{40}$/.test(item.version)
+    || !Array.isArray(item.translations) || item.translations.length !== 4) return false;
+  return item.translations.every(t => {
+    if (!t || !isLocale(t.language) || typeof t.sha256 !== 'string'
+      || !/^[0-9a-f]{64}$/.test(t.sha256) || typeof t.url !== 'string') return false;
+    const url = new URL(t.url);
+    return url.origin === 'https://www.histae.com' && !url.username && !url.password
+      && !url.search && !url.hash
+      && url.pathname === '/' + t.language + '/legal/' + archiveSlugs[item.consent_type] + '/' + item.version + '/';
+  }) && new Set(item.translations.map(t => t.language)).size === 4;
+}
+
 export interface LegalDocument {
+  editions?: ArchivedEdition[];
   consent_type: typeof kinds[number];
   required_document_version: string | null;
   review_reference: string | null;
@@ -38,6 +72,9 @@ function isDocument(item: unknown): item is LegalDocument {
     return false;
   }
   try {
+    if (doc.editions !== undefined && (!Array.isArray(doc.editions)
+      || !doc.editions.every(e => validEdition(e, doc.consent_type!))
+      || new Set(doc.editions.map(e => e.version)).size !== doc.editions.length)) return false;
     const url = new URL(doc.document_url);
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
   } catch {

@@ -56,6 +56,7 @@ export const profileQuestion: AdminProfileQuestion = {
 };
 
 export const adminUser: AdminUserDetail = {
+  identity_revision: "00000000-0000-4000-8000-000000000001",
   complimentary_premium: false,
   is_review_account: false,
   user_id: fixtureIds.user,

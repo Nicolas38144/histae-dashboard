@@ -74,6 +74,9 @@ function Catalog() {
               <Typography component="h2" variant="h6" fontWeight={700}>{domainLabel(doc.consent_type)}</Typography>
               <Box sx={{ mt: 'auto', overflowWrap: 'anywhere' }}>
                 <Typography>{currentVersion(doc)}</Typography>
+                {doc.required_document_version && doc.editions &&
+                  !doc.editions.some(e => e.version === doc.required_document_version) &&
+                  <Typography color="text.secondary">{t('legal.historicalUnverified')}</Typography>}
                 {doc.document_date && <Typography color="text.secondary">{formatDateOnly(doc.document_date)}</Typography>}
                 {doc.required_document_version !== null && <Typography color="text.secondary">
                   {t('legal.strict')} {t('common.separator')} {t(doc.require_explicit ? 'legal.enabled' : 'legal.disabled')}
@@ -114,6 +117,7 @@ function useEditionGuard(doc: LegalDocument, alwaysCheck = false) {
   return useDraftGuard(true, async () => {
     const current = (await getLegalDocuments()).find(row => row.consent_type === doc.consent_type);
     return current?.required_document_version === doc.required_document_version
+      && JSON.stringify(current.editions) === JSON.stringify(doc.editions)
       && current.require_explicit === doc.require_explicit
       && current.review_reference === doc.review_reference && current.document_date === doc.document_date
       && current.document_url === doc.document_url && current.document_language === doc.document_language;
@@ -232,7 +236,8 @@ function PublishDialog({ doc, close, saved }: DialogProps) {
   const [failure, setFailure] = useState<unknown>(null);
   const version = draft.trim();
   const unchanged = version === doc.required_document_version;
-  const validVersion = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version) && !unchanged;
+  const selected = doc.editions?.find(e => e.version === version);
+  const validVersion = !!selected && !unchanged;
   const valid = validReview && validVersion && (!date || validDocumentDate(date));
   const mandatory = doc.consent_type === 'terms_of_service_acceptance' || doc.consent_type === 'privacy_notice_acknowledgement';
 
@@ -259,6 +264,15 @@ function PublishDialog({ doc, close, saved }: DialogProps) {
           onSubmit={event => { event.preventDefault(); void submit(); }}>
           <Typography sx={{ overflowWrap: 'anywhere' }}>{currentVersion(doc)}</Typography>
           <Alert severity="warning">{t(mandatory ? 'legal.mandatory' : 'legal.optional')}</Alert>
+          {doc.editions?.filter(e => e.version !== doc.required_document_version).map(edition =>
+            <Button key={edition.version} disabled={saving} sx={{ overflowWrap: 'anywhere', textTransform: 'none' }}
+              onClick={() => { setDraft(edition.version); setConfirmed(false); setFailure(null); }}>{edition.version}</Button>)}
+          {!doc.editions?.length && <Alert severity="error">{t('legal.archiveUnavailable')}</Alert>}
+          {selected?.translations.map(item =>
+            <Box key={item.language} sx={{ overflowWrap: 'anywhere' }}>
+              <Link href={item.url} target="_blank" rel="noopener noreferrer">{t('legal.translationLink', { language: item.language.toUpperCase(), url: item.url })}</Link>
+              <Typography variant="body2">{t('legal.sha256', { digest: item.sha256 })}</Typography>
+            </Box>)}
           <TextField autoFocus label={t('legal.next')} disabled={saving} value={draft}
             onChange={event => { setDraft(event.target.value); setConfirmed(false); setFailure(null); }}
             error={!!draft && !validVersion}

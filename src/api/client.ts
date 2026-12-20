@@ -1,6 +1,6 @@
 import { getLocale, LocalizedError, t } from '../i18n/core';
 import axios, { AxiosError } from 'axios';
-import { notifyAdminSessionExpired, sessionGeneration, sessionReadSignal, UNCERTAIN_MUTATION_EVENT } from '../auth/session';
+import { remainingSessionTime, notifyAdminSessionExpired, sessionGeneration, sessionReadSignal, UNCERTAIN_MUTATION_EVENT } from '../auth/session';
 import type { ApiErrorBody } from './types';
 
 const baseURL = import.meta.env.VITE_API_URL;
@@ -15,6 +15,11 @@ export const api = axios.create({
 // Synchronous capture matters when logout follows api.get() in the same tick.
 const generations = new WeakMap<object, number>();
 api.interceptors.request.use((config) => {
+  const path = config.url ?? '';
+  if (remainingSessionTime() <= 0 && !isPublicAdminAuthentication(path)
+    && path !== '/admin/auth/logout' && path !== '/admin/auth/session') {
+    throw new axios.CanceledError();
+  }
   generations.set(config, sessionGeneration());
   if (config.method === 'get' || config.method === 'head') {
     const signal = sessionReadSignal();
@@ -23,7 +28,7 @@ api.interceptors.request.use((config) => {
   }
   config.headers.set('Accept-Language', getLocale());
   return config;
-}, undefined, { synchronous: true });
+}, (error: unknown) => { throw error; }, { synchronous: true });
 
 function stale(config: object) {
   return generations.get(config) !== sessionGeneration();
@@ -68,6 +73,8 @@ const apiErrorMessages = (): Readonly<Record<string, string>> => ({
   legal_review_reference_conflict: t('legal.reviewConflict'),
   legal_document_version_conflict: t('legal.conflict'),
   legal_document_version_reused: t('legal.reused'),
+  profile_identity_conflict: t("errors.thisContentHasChangedReloadItBeforeMakingA"),
+  legal_edition_unknown: t("legal.invalid"),
   resource_changed: t("errors.thisContentHasChangedReloadItBeforeMakingA"),
   moderation_case_stale: t("errors.thisContentHasChangedReloadItBeforeMakingA"),
   invalid_data_request_transition: t("errors.thisGdprRequestTransitionIsNoLongerAllowedRefresh"),

@@ -143,6 +143,7 @@ export type ContinuationQuota = {
 };
 
 export type AdminUserDetail = AdminUser & {
+  identity_revision?: string | null;
   complimentary_premium: boolean;
   is_review_account: boolean;
   continuation_quota: ContinuationQuota | null;
@@ -154,6 +155,7 @@ export type AdminUserDetail = AdminUser & {
 };
 
 export type ProfileIdentityCorrection = {
+  expected_identity_revision?: string;
   firstname: string;
   birthdate: string;
   sex: AdminUser['sex'];

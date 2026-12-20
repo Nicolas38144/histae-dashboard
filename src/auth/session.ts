@@ -104,14 +104,16 @@ export function notifyAdminSessionExpired(remote = false) {
   window.dispatchEvent(new Event(ADMIN_SESSION_EXPIRED_EVENT));
 }
 
-export function syncSession() {
+export function syncSession(checking = false) {
   const marker = read(epochKey);
   if (marker !== epoch) notifyAdminSessionExpired(true);
   if (locked) return false;
   const stored = Number(read(activityKey));
   if (stored > lastActivity && stored <= Date.now()) lastActivity = stored;
-  if (remainingSessionTime() <= 0) notifyAdminSessionExpired();
-  return !locked;
+  const now = Date.now();
+  if (lastActivity > now || now >= lastActivity + ADMIN_IDLE_TIMEOUT_MS) notifyAdminSessionExpired();
+  // Only passive server checks may proceed past the cached server deadline.
+  return !locked && (checking || now < serverDeadline);
 }
 
 // Only completed WebAuthn ceremonies can unlock a previously locked tab.
@@ -132,7 +134,7 @@ export function restoreLocalDeadline() {
   const stored = read(activityKey);
   if (stored !== null && stored !== 'locked') lastActivity = Number(stored) || 0;
   else if (!locked) write(activityKey, String(lastActivity));
-  return syncSession();
+  return syncSession(true);
 }
 
 export function clearLegacySessions() {

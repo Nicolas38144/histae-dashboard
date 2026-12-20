@@ -99,3 +99,25 @@ Démarrer une API de recette et ses services avec une base jetable, des données
 ## 7. Limites
 
 Le test de disponibilité de l’API ne vérifie pas les parcours authentifiés. Une recette avec la base migrée, des clés physiques et le proxy cible reste nécessaire. La coordination interonglets dépend des API disponibles dans le navigateur. Sans Web Locks, le contrôle d’intervalle par horodatage partagé ne garantit pas l’exclusion mutuelle de deux envois exactement simultanés. Sans stockage accessible, le navigateur ne peut pas partager les repères et l’accès après rechargement exige une nouvelle authentification. Une relecture après une mutation incertaine peut précéder la fin effective de l’écriture. Vérifier le journal avant de la répéter.
+
+
+## Corrections de consolidation
+
+La dernière échéance de la session serveur peut être ancienne dans un onglet suspendu.
+Le navigateur masque alors les informations et déclenche une vérification passive lorsque
+l'onglet est visible. Un renouvellement reçu par BroadcastChannel pendant une lecture
+passive est conservé si l'identité, le rôle et la date d'authentification correspondent.
+La vérification passive ne prolonge pas l'inactivité. Un refus serveur invalide la session.
+Le délai commun de quinze minutes et le marqueur de déconnexion restent appliqués.
+
+La publication exige désormais un candidat archivé fourni par l'API. L'opérateur peut lire
+les quatre URL immuables et leurs empreintes avant confirmation. Une édition historique sans
+archive est signalée. Le mode strict et les références de vérification gardent leurs propres
+actions et historiques.
+
+Une correction d'identité utilise la révision opaque `identity_revision` de la fiche et
+transmet `expected_identity_revision`. Une correction ou suppression sensible concurrente
+peut changer cette révision. Un conflit HTTP 409 impose de relire la fiche. Une réactivation
+après retrait du consentement nécessite un accord sensible courant, le contrôle du dossier par
+l'administrateur, un motif et une authentification récente. L'ancienne valeur supprimée
+ne peut pas être récupérée depuis ce mécanisme.

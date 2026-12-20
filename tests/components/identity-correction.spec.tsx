@@ -32,7 +32,7 @@ describe('profile identity corrections', () => {
     await user.type(dialog.getByLabelText('Motif de la correction', { exact: false }), ' Demande de rectification vérifiée ');
     await user.click(save);
     await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
-    expect(body).toEqual({ firstname: 'Camille corrigée', birthdate: '1995-05-13', sex: null, reason: 'Demande de rectification vérifiée' });
+    expect(body).toEqual({ expected_identity_revision: adminUser.identity_revision, firstname: 'Camille corrigée', birthdate: '1995-05-13', sex: null, reason: 'Demande de rectification vérifiée' });
   });
 
   it.each([
@@ -130,7 +130,7 @@ describe('profile identity corrections', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(writes).toEqual([
       { kind: 'request', body: { status: 'in_progress', notes: null } },
-      { kind: 'identity', body: { firstname: 'Camille corrigée', birthdate: '1995-05-13', sex: 'female', reason: correctionReason } },
+      { kind: 'identity', body: { expected_identity_revision: adminUser.identity_revision, firstname: 'Camille corrigée', birthdate: '1995-05-13', sex: 'female', reason: correctionReason } },
       { kind: 'request', body: { status: 'completed', notes: null, response } },
     ]);
   });

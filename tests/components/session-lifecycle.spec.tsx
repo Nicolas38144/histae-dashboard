@@ -123,10 +123,57 @@ describe('administrator session lifecycle', () => {
     expect(result.current.phase).toBe('closed');
   });
 
-  it('respects the shorter server deadline and persists the lock across reloads', async () => {
+  it('checks a missed renewal passively without locking other tabs', async () => {
     vi.mocked(auth.sessionChecks.passive).mockResolvedValueOnce({ ...adminSession, expires_at: new Date(Date.now() + 2000).toISOString() });
     const { result } = renderHook(useAdminSession);
     await act(async () => {});
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(result.current.phase).toBe('active');
+    expect(auth.sessionChecks.passive).toHaveBeenCalledTimes(2);
+    expect(auth.sessionChecks.activity).not.toHaveBeenCalled();
+    expect(isAdminSessionLocked()).toBe(false);
+  });
+
+  it('retains a newer broadcast deadline when a passive response arrives late', async () => {
+    let broadcast: ((event: MessageEvent) => void) | null = null;
+    const Original = window.BroadcastChannel;
+    class FixtureChannel {
+      set onmessage(handler: (event: MessageEvent) => void) { broadcast = handler; }
+      close() {}
+      postMessage() {}
+    }
+    vi.stubGlobal('BroadcastChannel', FixtureChannel);
+    try {
+      const now = Date.now();
+      const older = { ...adminSession, expires_at: new Date(now + 120_000).toISOString() };
+      const newer = { ...older, expires_at: new Date(now + 300_000).toISOString() };
+      vi.mocked(auth.sessionChecks.passive).mockResolvedValueOnce(older);
+      const hook = renderHook(useAdminSession);
+      await act(async () => {});
+      let resolve!: (value: typeof adminSession) => void;
+      vi.mocked(auth.sessionChecks.passive).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+      await act(() => vi.advanceTimersByTimeAsync(ADMIN_SESSION_CHECK_INTERVAL_MS));
+      act(() => {
+        if (!broadcast) throw new Error('missing broadcast handler');
+        broadcast(new MessageEvent('message', { data: {
+          marker: localStorage.getItem('histae.session.epoch'),
+          authenticatedAt: older.authenticated_at, expiresAt: newer.expires_at,
+        } }));
+      });
+      await act(async () => resolve(older));
+      expect(hook.result.current.session?.expires_at).toBe(newer.expires_at);
+      expect(isAdminSessionLocked()).toBe(false);
+      hook.unmount();
+    } finally {
+      vi.stubGlobal('BroadcastChannel', Original);
+    }
+  });
+
+  it('persists a lock across reloads when the server confirms expiry', async () => {
+    vi.mocked(auth.sessionChecks.passive).mockResolvedValueOnce({ ...adminSession, expires_at: new Date(Date.now() + 2000).toISOString() });
+    const { result } = renderHook(useAdminSession);
+    await act(async () => {});
+    vi.mocked(auth.sessionChecks.passive).mockRejectedValueOnce(new Error('revoked'));
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(result.current.phase).toBe('closed');
     expect(localStorage.getItem('histae.session.epoch')).toBe('locked');

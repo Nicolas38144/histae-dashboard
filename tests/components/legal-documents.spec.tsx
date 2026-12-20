@@ -12,10 +12,17 @@ import { server } from '../mocks/server';
 
 const read = 'http://localhost/api/admin/legal/documents';
 const write = 'http://localhost/api/admin/legal/documents';
+const slugs: Record<string, string> = {
+  terms_of_service_acceptance: 'terms-of-use', privacy_notice_acknowledgement: 'privacy-policy',
+  sensitive_data_consent: 'sensitive-data-consent', location_consent: 'location-consent',
+};
 const documents = [
   'terms_of_service_acceptance', 'privacy_notice_acknowledgement', 'sensitive_data_consent', 'location_consent',
 ].map(consent_type => ({
-  consent_type, require_explicit: true, required_document_version: 'v1', review_reference: null, document_date: null,
+  editions: ['ed-1111111111111111111111111111111111111111','ed-2222222222222222222222222222222222222222','ed-dddddddddddddddddddddddddddddddddddddddd'].map(version => ({ version, consent_type,
+    translations: ['fr','en','es','it'].map(language => ({ language,
+      url: 'https://www.histae.com/' + language + '/legal/' + slugs[consent_type] + '/' + version + '/', sha256: 'a'.repeat(64) })) })),
+  consent_type, require_explicit: true, required_document_version: 'ed-1111111111111111111111111111111111111111', review_reference: null, document_date: null,
   document_language: 'fr', document_url: 'https://example.org/' + consent_type,
 }));
 
@@ -49,7 +56,7 @@ describe('Legal documents', () => {
     server.use(http.patch(write, async ({ request }) => {
       body = await request.json();
       server.use(http.get(read, () => HttpResponse.json({ documents: [
-        { ...documents[0], required_document_version: 'v2', review_reference: 'DPO-2', document_date: '2026-12-17' }, ...documents.slice(1),
+        { ...documents[0], required_document_version: 'ed-2222222222222222222222222222222222222222', review_reference: 'DPO-2', document_date: '2026-12-17' }, ...documents.slice(1),
       ] })));
       return new HttpResponse(null, { status: 204 });
     }));
@@ -64,13 +71,14 @@ describe('Legal documents', () => {
     const dialog = within(screen.getByRole('dialog'));
     const input = dialog.getByLabelText('Nouvelle version');
     const publish = dialog.getByRole('button', { name: 'Publier la version' });
-    for (const invalid of ['v1', 'v 2', ' ']) {
+    for (const invalid of ['ed-1111111111111111111111111111111111111111', 'v 2', ' ']) {
       await user.clear(input);
       await user.type(input, invalid);
       expect(dialog.getByRole('checkbox')).toBeDisabled();
     }
     await user.clear(input);
-    await user.type(input, ' v2 ');
+    await user.type(input, ' ed-2222222222222222222222222222222222222222 ');
+    expect(dialog.getAllByText(/SHA-256/)).toHaveLength(4);
     expect(dialog.getByRole('checkbox')).toBeDisabled();
     await user.type(dialog.getByLabelText(/Référence de validation/), 'DPO-2');
     await user.click(dialog.getByRole('checkbox'));
@@ -78,10 +86,10 @@ describe('Legal documents', () => {
     expect(publish).toBeDisabled();
     await user.click(dialog.getByRole('checkbox'));
     await user.click(publish);
-    expect(await screen.findByText('Version actuelle · v2')).toBeVisible();
+    expect(await screen.findByText('Version actuelle · ed-2222222222222222222222222222222222222222')).toBeVisible();
     expect(screen.getByText('Référence de validation juridique · DPO-2')).toBeVisible();
-    expect(body).toEqual({ consent_type: documents[0].consent_type, expected_version: 'v1', document_version: 'v2', review_reference: 'DPO-2', document_date: '2026-12-17' });
-    expect(screen.getAllByText('Version actuelle · v1')).toHaveLength(3);
+    expect(body).toEqual({ consent_type: documents[0].consent_type, expected_version: 'ed-1111111111111111111111111111111111111111', document_version: 'ed-2222222222222222222222222222222222222222', review_reference: 'DPO-2', document_date: '2026-12-17' });
+    expect(screen.getAllByText('Version actuelle · ed-1111111111111111111111111111111111111111')).toHaveLength(3);
   });
 
   it('edits only the private reference on the current edition and reloads the card', async () => {
@@ -114,8 +122,8 @@ describe('Legal documents', () => {
     await user.paste(' DPO-2 ');
     await user.click(save);
     expect(await screen.findByText('Référence de validation juridique · DPO-2')).toBeVisible();
-    expect(screen.getAllByText('Version actuelle · v1')).toHaveLength(4);
-    expect(body).toEqual({ consent_type: current.consent_type, expected_version: 'v1',
+    expect(screen.getAllByText('Version actuelle · ed-1111111111111111111111111111111111111111')).toHaveLength(4);
+    expect(body).toEqual({ consent_type: current.consent_type, expected_version: 'ed-1111111111111111111111111111111111111111',
       expected_review_reference: 'DPO-1', review_reference: 'DPO-2' });
     expect(publish).not.toHaveBeenCalled();
   });
@@ -154,7 +162,7 @@ describe('Legal documents', () => {
     expect(screen.queryByText('Modifier le mode strict')).toBeNull();
     await user.click(within(cards[0]).getByRole('button', { name: 'Première publication' }));
     const dialog = within(screen.getByRole('dialog'));
-    await user.type(dialog.getByLabelText('Nouvelle version'), 'v1');
+    await user.type(dialog.getByLabelText('Nouvelle version'), 'ed-1111111111111111111111111111111111111111');
     const review = dialog.getByLabelText(/Référence de validation/);
     await user.type(review, '   ');
     expect(dialog.getByRole('checkbox')).toBeDisabled();
@@ -163,7 +171,7 @@ describe('Legal documents', () => {
     await user.click(dialog.getByRole('button', { name: 'Publier la version' }));
     expect(await screen.findByText('Nouvelle version publiée.')).toBeVisible();
     expect(body).toEqual({ consent_type: documents[0].consent_type, expected_version: null,
-      document_version: 'v1', document_date: null, review_reference: 'DPO-1' });
+      document_version: 'ed-1111111111111111111111111111111111111111', document_date: null, review_reference: 'DPO-1' });
   });
 
   it.each([
@@ -179,12 +187,12 @@ describe('Legal documents', () => {
     await user.click(within((await screen.findAllByRole('article'))[3]).getByRole('button', { name: 'Changer la version' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/fonctionnalités liées/)).toBeVisible();
-    await user.type(dialog.getByLabelText('Nouvelle version'), 'v2');
+    await user.type(dialog.getByLabelText('Nouvelle version'), 'ed-2222222222222222222222222222222222222222');
     await user.type(dialog.getByLabelText(/Référence de validation/), 'DPO-2');
     await user.click(dialog.getByRole('checkbox'));
     await user.click(dialog.getByRole('button', { name: 'Publier la version' }));
     expect(await dialog.findByText(message)).toBeVisible();
-    expect(dialog.getByLabelText('Nouvelle version')).toHaveValue('v2');
+    expect(dialog.getByLabelText('Nouvelle version')).toHaveValue('ed-2222222222222222222222222222222222222222');
     expect(patch).toHaveBeenCalledTimes(1);
   });
 });
@@ -193,11 +201,11 @@ describe('legal history and session boundary', () => {
   const changes = read + '/review-references';
   const modeUrl = read + '/explicit-mode';
   const publication = {
-    consent_type: documents[0].consent_type, document_version: 'v1', previous_version: null,
+    consent_type: documents[0].consent_type, document_version: 'ed-1111111111111111111111111111111111111111', previous_version: null,
     document_date: null, published_by: null, published_at: '2026-09-10T09:30:45.123456+00:00', review_reference: null,
   };
   const correction = {
-    id: '00000000-0000-7000-8000-000000000001', consent_type: documents[0].consent_type, document_version: 'v1',
+    id: '00000000-0000-7000-8000-000000000001', consent_type: documents[0].consent_type, document_version: 'ed-1111111111111111111111111111111111111111',
     previous_reference: null, review_reference: 'DPO-1', changed_by: adminSession.user_id, changed_at: '2026-09-12T10:00:00Z',
   };
   beforeEach(() => server.use(http.get(read, () => HttpResponse.json({ documents }))));
@@ -212,7 +220,7 @@ describe('legal history and session boundary', () => {
   });
 
   it('loads the two HTTP histories independently with opaque cursors and nullable metadata', async () => {
-    const cursors = ['20260910093045123456:terms_of_service_acceptance:v1', correction.id];
+    const cursors = ['20260910093045123456:terms_of_service_acceptance:ed-1111111111111111111111111111111111111111', correction.id];
     const seen: Array<[number, string | null, string | null]> = [];
     server.use(...[publications, changes].map((url, index) => http.get(url, ({ request }) => {
       const params = new URL(request.url).searchParams;
@@ -220,7 +228,7 @@ describe('legal history and session boundary', () => {
       seen.push([index, params.get('limit'), cursor]);
       const first = index === 0 ? publication : correction;
       const second = index === 0
-        ? { ...publication, document_version: 'v0', review_reference: 'Initial' }
+        ? { ...publication, document_version: 'ed-0000000000000000000000000000000000000000', review_reference: 'Initial' }
         : { ...correction, id: '00000000-0000-7000-8000-000000000000', changed_by: null, review_reference: 'Earlier' };
       return HttpResponse.json({ items: [cursor ? second : first], next_cursor: cursor ? null : cursors[index] });
     })));
@@ -333,14 +341,14 @@ describe('legal history and session boundary', () => {
     await user.click(submit);
     expect(await screen.findByText('Mode strict mis à jour.')).toBeVisible();
     await waitFor(() => expect(within(screen.getAllByRole('article')[0]).getByText(initial ? 'Mode strict · Désactivé' : 'Mode strict · Activé')).toBeVisible());
-    expect(bodies).toEqual([{ consent_type: documents[0].consent_type, expected_version: 'v1',
+    expect(bodies).toEqual([{ consent_type: documents[0].consent_type, expected_version: 'ed-1111111111111111111111111111111111111111',
       expected_require_explicit: initial, require_explicit: !initial, reason: 'Test mobile', ...(initial ? { confirm_disable: true } : {}) }]);
   });
 
   it.each(['legal_document_version_conflict', 'legal_explicit_mode_conflict'])('reloads and discards the previous confirmation on %s', async code => {
     const user = userEvent.setup();
     const patch = vi.fn(() => {
-      server.use(http.get(read, () => HttpResponse.json({ documents: [{ ...documents[0], required_document_version: 'v2' }, ...documents.slice(1)] })));
+      server.use(http.get(read, () => HttpResponse.json({ documents: [{ ...documents[0], required_document_version: 'ed-2222222222222222222222222222222222222222' }, ...documents.slice(1)] })));
       return HttpResponse.json({ error: { code } }, { status: 409 });
     });
     server.use(http.patch(modeUrl, patch));
@@ -350,7 +358,7 @@ describe('legal history and session boundary', () => {
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Désactiver le mode strict' }));
     expect(await screen.findByText(/La version ou le mode a changé/)).toBeVisible();
-    expect(await screen.findByText('Version actuelle · v2')).toBeVisible();
+    expect(await screen.findByText('Version actuelle · ed-2222222222222222222222222222222222222222')).toBeVisible();
     await user.click(screen.getAllByText('Modifier le mode strict')[0]);
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(screen.getByLabelText(/Motif obligatoire/)).toHaveValue('');
@@ -374,7 +382,7 @@ describe('legal history and session boundary', () => {
   it.each(['same', 'account', 'role', 'reauthenticated', 'expired', 'changed'] as const)('checks the suspended draft on %s', async mode => {
     const user = userEvent.setup();
     let session = adminSession;
-    let version = 'v1';
+    let version = 'ed-1111111111111111111111111111111111111111';
     const patch = vi.fn(() => new HttpResponse(null, { status: 204 }));
     server.use(http.get('http://localhost/api/admin/auth/session', () => HttpResponse.json(session)),
       http.get(read, () => HttpResponse.json({ documents: documents.map(d => ({ ...d, required_document_version: version })) })),
@@ -382,7 +390,7 @@ describe('legal history and session boundary', () => {
     window.history.replaceState({}, '', '/legal-documents');
     render(<App />);
     await user.click((await screen.findAllByText('Changer la version'))[0]);
-    await user.type(screen.getByLabelText('Nouvelle version'), 'draft-version');
+    await user.type(screen.getByLabelText('Nouvelle version'), 'ed-dddddddddddddddddddddddddddddddddddddddd');
     await user.type(screen.getByLabelText(/Référence de validation/), 'private-reference');
     await user.click(screen.getByRole('checkbox'));
     act(() => window.dispatchEvent(new Event('pagehide')));
@@ -396,12 +404,12 @@ describe('legal history and session boundary', () => {
     if (mode === 'account') session = { ...adminSession, user_id: 'other' };
     if (mode === 'reauthenticated') session = { ...adminSession, authenticated_at: new Date().toISOString() };
     if (mode === 'role') session = { ...adminSession, role: 'admin' };
-    if (mode === 'changed') version = 'v2';
+    if (mode === 'changed') version = 'ed-2222222222222222222222222222222222222222';
     act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-admin-hidden'));
     if (mode === 'same') {
       expect(screen.getByDisplayValue('private-reference')).toBeVisible();
-      version = 'v3';
+      version = 'ed-3333333333333333333333333333333333333333';
       await user.click(screen.getByText('Publier la version'));
       expect(await screen.findByText(/brouillon a été supprimé/)).toBeVisible();
     }
