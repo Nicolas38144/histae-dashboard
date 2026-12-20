@@ -155,7 +155,7 @@ export type AdminUserDetail = AdminUser & {
 };
 
 export type ProfileIdentityCorrection = {
-  expected_identity_revision?: string;
+  expected_identity_revision: string;
   firstname: string;
   birthdate: string;
   sex: AdminUser['sex'];

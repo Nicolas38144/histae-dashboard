@@ -52,6 +52,25 @@ describe('profile identity corrections', () => {
     expect(updated).not.toHaveBeenCalled();
   });
 
+  it('reloads a stale identity without retrying the correction', async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    const conflict = vi.fn(() => HttpResponse.json(
+      { error: { code: 'profile_identity_conflict' } }, { status: 409 },
+    ));
+    server.use(http.patch(path, conflict));
+    renderDashboard(<IdentityCorrectionButton user={adminUser} role="admin" onUpdated={reload} />);
+    await user.click(screen.getByRole('button', { name: 'Corriger le profil' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByLabelText(/Motif de la correction/));
+    await user.paste('Demande vérifiée');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer la correction' }));
+    expect(await screen.findByText(/Ce contenu a changé/)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(conflict).toHaveBeenCalledTimes(1);
+  });
+
   it('hides corrections of privileged accounts from an ordinary admin', () => {
     renderDashboard(<IdentityCorrectionButton user={{ ...adminUser, role: 'admin' }} role="admin" onUpdated={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Corriger le profil' })).not.toBeInTheDocument();
@@ -84,7 +103,10 @@ describe('profile identity corrections', () => {
       http.patch(path, async ({ request }) => {
         const update = await request.json() as ProfileIdentityCorrection;
         writes.push({ kind: 'identity', body: update });
-        profile = { ...profile, firstname: update.firstname, birthdate: update.birthdate, sex: update.sex };
+        profile = {
+          ...profile, firstname: update.firstname, birthdate: update.birthdate, sex: update.sex,
+          identity_revision: 'cce4a99e-9b1d-48e2-a7f9-41b8e62915af',
+        };
         return new HttpResponse(null, { status: 204 });
       }),
       http.get(`${api}/matches/${profile.user_id}`, () => HttpResponse.json({ matches: [], next_cursor: null })),
@@ -100,7 +122,7 @@ describe('profile identity corrections', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirmer' }));
     expect(await screen.findByRole('button', { name: 'Résoudre' })).toBeVisible();
     await user.click(await screen.findByRole('link', { name: 'Corriger le profil' }));
-    await user.click(await screen.findByLabelText('Motif d’accès (3 à 500 caractères)'));
+    await user.click(await screen.findByLabelText('Motif d’accès (3 à 500 caractères)', {}, { timeout: 5000 }));
     await user.paste(accessReason);
     await user.click(screen.getByRole('button', { name: 'Consulter le dossier' }));
     await user.click(await screen.findByRole('button', { name: 'Corriger le profil' }));
@@ -109,7 +131,7 @@ describe('profile identity corrections', () => {
     const firstName = editor.getByLabelText(/Prénom/);
     const birthdate = editor.getByLabelText(/Naissance/);
     await user.clear(firstName);
-    await user.type(firstName, 'Camille corrigée');
+    await user.paste('Camille corrigée');
     await user.clear(birthdate);
     await user.type(birthdate, '1995-05-13');
     await user.click(editor.getByRole('combobox', { name: 'Sexe' }));

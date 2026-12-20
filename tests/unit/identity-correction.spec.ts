@@ -1,7 +1,7 @@
 import { latestAdultBirthdate, validIdentityCorrection } from '../../src/features/users/identity-correction';
 
 const today = new Date('2026-11-08T12:00:00Z');
-const correction = { firstname: 'Camille', birthdate: '1994-04-12', sex: null, reason: 'Demande vérifiée' };
+const correction = { expected_identity_revision: 'c92657ae-a432-46a9-bbb5-a5155d99a900', firstname: 'Camille', birthdate: '1994-04-12', sex: null, reason: 'Demande vérifiée' };
 
 describe('identity correction validation', () => {
   it('requires a justification for every correction and bounds first names', () => {

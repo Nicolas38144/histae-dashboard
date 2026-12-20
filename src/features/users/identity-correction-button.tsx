@@ -1,9 +1,10 @@
+import { isAxiosError } from 'axios';
 import { useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
 import { useDraftGuard } from '../../auth/drafts';
 import { correctProfileIdentity, getUser } from '../../api/admin';
 import { errorMessage } from '../../api/client';
-import type { AdminSession, AdminUserDetail, ProfileIdentityCorrection } from '../../api/types';
+import type { AdminSession, AdminUserDetail, ApiErrorBody, ProfileIdentityCorrection } from '../../api/types';
 import { useNotification } from '../../components/notification-context';
 import { t } from '../../i18n/core';
 import { domainLabel } from '../../i18n/domain';
@@ -34,8 +35,9 @@ export function IdentityCorrectionButton({ user, role, onUpdated, accessReason }
   });
 
   const open = () => {
+    if (!user.identity_revision) return;
     setFailure(null);
-    setDraft({ expected_identity_revision: user.identity_revision ?? undefined, firstname: user.firstname ?? '', birthdate: user.birthdate?.slice(0, 10) ?? '', sex: user.sex, reason: '' });
+    setDraft({ expected_identity_revision: user.identity_revision, firstname: user.firstname ?? '', birthdate: user.birthdate?.slice(0, 10) ?? '', sex: user.sex, reason: '' });
   };
   const close = () => { if (!pending.current) setDraft(null); };
   const submit = async () => {
@@ -51,7 +53,15 @@ export function IdentityCorrectionButton({ user, role, onUpdated, accessReason }
       showNotification(t('identityCorrection.saved'), 'success');
       onUpdated();
     } catch (error) {
-      setFailure(error);
+      if (isAxiosError<ApiErrorBody>(error) && error.response?.status === 409
+        && error.response.data?.error?.code === 'profile_identity_conflict') {
+        clearUserNames();
+        setDraft(null);
+        showNotification(errorMessage(error), 'warning');
+        onUpdated();
+      } else {
+        setFailure(error);
+      }
     } finally {
       pending.current = false;
       setSaving(false);

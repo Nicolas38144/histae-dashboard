@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { adminMetrics, adminSession, smsSafety } from '../fixtures';
 
+// These flows load several full Vite pages, including after a session change.
+test.describe.configure({ timeout: 60_000 });
+
 test('registers and reuses a discoverable passkey with a virtual authenticator', async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send('WebAuthn.enable');
