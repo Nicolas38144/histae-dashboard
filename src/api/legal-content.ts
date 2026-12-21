@@ -1,13 +1,9 @@
 import { locales, type Locale } from '../i18n/catalogs';
 import { LocalizedError } from '../i18n/core';
 import { api } from './client';
-import { archiveSlugs } from './legal-documents';
+import { archiveSlugs, type DocumentSlug } from './legal-documents';
 
-export const slugs = [
-  ...Object.values(archiveSlugs),
-  'acceptable-use-policy', 'law-enforcement-policy',
-] as const;
-export type DocumentSlug = typeof slugs[number];
+export type { DocumentSlug } from './legal-documents';
 export type Translations = Record<Locale, string>;
 type Draft = {
   revision: string;
@@ -30,7 +26,8 @@ const edition = /^ed-[a-f0-9]{40}$/;
 const validTexts = (texts: Translations) => locales.every(locale => typeof texts?.[locale] === 'string');
 export async function getEditor(slug: DocumentSlug): Promise<Editor> {
   const { data, status } = await api.get<Editor>(endpoint, { params: { slug } });
-  if (status !== 200 || data?.slug !== slug || !edition.test(data.content_version)
+  const kind = Object.entries(archiveSlugs).find(([, id]) => id === slug)?.[0] ?? null;
+  if (status !== 200 || data?.slug !== slug || data.consent_type !== kind || !edition.test(data.content_version)
     || !(data.active_version === null || typeof data.active_version === 'string')
     || !validTexts(data.translations) || !Array.isArray(data.history)
     || !data.history.every(row => edition.test(row?.version))

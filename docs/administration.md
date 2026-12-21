@@ -29,13 +29,18 @@ payante encore valide continue de déterminer les droits après le retrait de l�
 
 ## Documents légaux
 
-Dans **Modération → Documents légaux**, le superadmin consulte les quatre textes proposés par
-`GET /api/admin/legal/documents` dans la langue du dashboard. Le lien indique la langue réellement disponible.
-La publication, la correction et le changement de mode exigent une authentification récente par clé d’accès.
+Dans **Modération → Documents légaux**, le superadmin retrouve quatre documents qui demandent
+une réponse et deux politiques informatives. Chaque fiche donne accès au texte, à son historique
+et à son éditeur. Une date de publication inconnue reste vide. La date du document peut être différente.
+La mention « Empreinte vérifiée » concerne le contenu archivé. Un ancien identifiant comme `v1`
+reste distinct de l’édition de texte importée. Les écritures exigent une authentification récente par clé d’accès.
+
+Le menu **⋮ Actions avancées** des quatre documents de consentement regroupe les réglages
+du document publié et, si une édition est disponible, la publication depuis les archives.
 
 ### Corriger uniquement la référence juridique
 
-Sur la carte d’un document publié, choisir **Modifier la référence**. Vérifier la
+Sur la carte d’un document publié, choisir **⋮ → Modifier la référence**. Vérifier la
 version affichée, saisir la référence de validation et cliquer sur **Enregistrer**.
 Cette action permet aussi de compléter une référence manquante. Elle conserve le
 texte, la version, la date et les consentements existants. L’ancienne référence,
@@ -47,12 +52,12 @@ a changé, fermer la fenêtre et actualiser la liste avant de décider à nouvea
 
 ### Publier une nouvelle édition
 
-1. Choisir **Éditer les textes** puis l'un des six documents. L'éditeur utilise
+1. Choisir **Modifier** sur la fiche concernée. L'éditeur utilise
    `GET` et `PATCH /api/admin/legal/content`. Sélectionner la langue avec les onglets.
 2. Préparer les quatre traductions Markdown, chacune avec un titre de niveau 1 et au
    maximum 65 536 octets. Vérifier l'aperçu et le comparer au texte publié. Un brouillon
    enregistré est privé. Toute modification demande une nouvelle validation.
-3. Choisir **Passer en validation**, contrôler chaque traduction et saisir la référence
+3. Choisir **Vérifier et publier** pour enregistrer la révision à relire. Contrôler chaque traduction et saisir la référence
    de validation juridique. La date commune est facultative.
 4. Confirmer puis choisir **Publier la version**. Le serveur calcule la version et les
    empreintes. Vérifier le lien de la nouvelle édition et la disponibilité de l'ancienne.
@@ -62,15 +67,17 @@ Les quatre documents de consentement suivent leur mode d'accord. Une nouvelle é
 en mode strict peut exiger un nouvel accord. Les deux politiques informatives ne créent
 aucune demande de consentement. Les preuves existantes sont conservées.
 
-Les cartes permettent aussi de choisir une édition déjà archivée par l'API et encore
-inutilisée via `PATCH /api/admin/legal/documents`. Pour une première publication, la
-version attendue est nulle. Publier les quatre documents pour ouvrir le catalogue public.
+Un **brouillon à reprendre** repose sur une version remplacée. Copier les modifications utiles,
+supprimer le brouillon puis repartir du texte courant.
+
+**⋮ → Publier une édition archivée** permet de choisir une édition encore inutilisée via `PATCH /api/admin/legal/documents`. Pour initialiser un document, choisir **⋮ → Première publication**. Publier les quatre documents pour ouvrir le catalogue public.
 Ne pas republier les textes à l'occasion de la migration 012.
 
 ### Consulter les historiques
 
-Ouvrir **Historique des documents** pour consulter séparément les publications effectives et les corrections
-de références. La référence d’origine figure dans les publications. Les réservations sans publication sont
+Ouvrir **Historique** sur une fiche pour consulter ses éditions archivées dans les quatre langues.
+Pour les documents de consentement, les autres listes retracent les publications, les corrections de
+références et les changements du mode strict avec leur justification. La référence d’origine figure dans les publications. Les réservations sans publication sont
 exclues par le serveur. Un tiret indique une valeur inconnue. Chaque liste possède son propre bouton
 **Actualiser** et sa propre pagination de 20 éléments. Si un curseur est refusé, choisir **Recharger depuis le début**
 dans la liste concernée. Les références et les identifiants des auteurs restent internes.
@@ -78,7 +85,7 @@ dans la liste concernée. Les références et les identifiants des auteurs reste
 ### Modifier le mode strict
 
 Une première publication impose la confirmation explicite de la version. Une republication conserve le mode
-existant. Sur une édition publiée, choisir **Modifier le mode strict**. Vérifier la version et les conséquences
+existant. Sur une édition publiée, choisir **⋮ → Modifier le mode strict**. Vérifier la version et les conséquences
 sur les clients mobiles. Saisir un motif de 3 à 1 000 caractères sans caractère de contrôle. Pour désactiver
 le mode, cocher également la confirmation distincte. Modifier le motif efface cette confirmation.
 

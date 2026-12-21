@@ -1,17 +1,19 @@
+import { PublicationConfirmation } from '../features/legal/PublicationConfirmation';
 import { LegalHistory } from '../features/legal/LegalHistory';
 import { useDraftGuard } from '../auth/drafts';
 import { lazy, Suspense, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { useOutletContext } from 'react-router-dom';
-import { OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
+import { MoreVert, OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, Link, Paper, Stack, TextField, Typography,
+  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
+  FormControlLabel, IconButton, Link, Menu, MenuItem, Paper, Stack, TextField, Typography,
 } from '@mui/material';
 import { errorMessage } from '../api/client';
 import {
   changeExplicitMode, getLegalDocuments, publishDocument, updateReviewReference,
-  validDocumentDate, validModeReason, validReviewReference, type LegalDocument,
+  documentLabels, editionUrl, getLegalCatalog, validModeReason, validReviewReference,
+  type LegalCard, type LegalDocument,
 } from '../api/legal-documents';
 import type { AdminSession } from '../api/types';
 import { AsyncState } from '../components/AsyncState';
@@ -21,7 +23,8 @@ import { useAsyncData } from '../hooks/useAsyncData';
 import { t } from '../i18n/core';
 import { domainLabel } from '../i18n/domain';
 import { useLocale } from '../i18n/useLocale';
-import { formatDateOnly } from '../utils/format';
+import { locales } from '../i18n/catalogs';
+import { formatDate, formatDateOnly } from '../utils/format';
 
 const ContentEditor = lazy(() => import('../features/legal/ContentEditor'));
 
@@ -39,79 +42,114 @@ function currentVersion(doc: LegalDocument) {
     : t('legal.current', { version: doc.required_document_version });
 }
 
+type Action = { doc: LegalDocument; action: 'review' | 'mode' }
+  | { doc: LegalDocument; action: 'publish'; versions: string[] }
+  | { card: LegalCard; action: 'edit' | 'history' };
+
 function Catalog() {
-  const { data, loading, error, reload } = useAsyncData(getLegalDocuments);
-  const [selected, select] = useState<{ doc: LegalDocument; action: 'publish' | 'review' | 'mode' } | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [revision, refreshHistory] = useState(0);
+  const { data, loading, error, reload } = useAsyncData(getLegalCatalog);
+  const [selected, select] = useState<Action | null>(null);
   const [conflict, setConflict] = useState(false);
   const { showNotification } = useNotification();
-  function reloadAll() {
-    reload();
-    refreshHistory(n => n + 1);
-  }
+  function close() { select(null); }
   function saved() {
     showNotification(t(selected?.action === 'mode' ? 'legal.modeSuccess'
       : selected?.action === 'review' ? 'legal.reviewSuccess' : 'legal.success'), 'success');
-    select(null);
-    reloadAll();
+    close();
+    reload();
   }
   function reconfirm() {
-    select(null);
+    close();
     setConflict(true);
     reload();
   }
   return (
     <>
       <PageHeader title={t('legal.title')} description={t('legal.description')}
-        actions={<Button startIcon={<RefreshOutlined />} disabled={loading} onClick={reloadAll}>{t('common.refresh')}</Button>} />
+        actions={<Button startIcon={<RefreshOutlined />} disabled={loading} onClick={reload}>{t('common.refresh')}</Button>} />
       {conflict && <Alert severity="warning" onClose={() => setConflict(false)} sx={{ mb: 2 }}>{t('legal.modeConflict')}</Alert>}
       <AsyncState loading={loading} error={error} onRetry={reload} />
-      {!loading && !error && data?.some(doc => doc.required_document_version === null) && (
+      {!loading && !error && data?.some(card => card.active_version === null) && (
         <Alert severity="warning" sx={{ mb: 2 }}>{t('legal.setup')}</Alert>
       )}
-      {!loading && !error && (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
-          {data?.map(doc => (
-            <Paper component="article" variant="outlined" key={doc.consent_type} sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Typography component="h2" variant="h6" fontWeight={700}>{domainLabel(doc.consent_type)}</Typography>
-              <Box sx={{ mt: 'auto', overflowWrap: 'anywhere' }}>
-                <Typography>{currentVersion(doc)}</Typography>
-                {doc.required_document_version && doc.editions &&
-                  !doc.editions.some(e => e.version === doc.required_document_version) &&
-                  <Typography color="text.secondary">{t('legal.historicalUnverified')}</Typography>}
-                {doc.document_date && <Typography color="text.secondary">{formatDateOnly(doc.document_date)}</Typography>}
-                {doc.required_document_version !== null && <Typography color="text.secondary">
-                  {t('legal.strict')} {t('common.separator')} {t(doc.require_explicit ? 'legal.enabled' : 'legal.disabled')}
-                </Typography>}
-                {doc.review_reference && <Typography color="text.secondary">
-                  {t('legal.currentReview', { reference: doc.review_reference })}
-                </Typography>}
-              </Box>
-              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-                <Link href={doc.document_url} target="_blank" rel="noopener noreferrer" underline="hover">
-                  {t('legal.open', { language: doc.document_language.toUpperCase() })} <OpenInNewOutlined sx={{ fontSize: 16, verticalAlign: 'middle' }} />
-                </Link>
-                {doc.required_document_version !== null && <>
-                  <Button onClick={() => select({ doc, action: 'review' })}>{t('legal.editReview')}</Button>
-                  <Button onClick={() => { setConflict(false); select({ doc, action: 'mode' }); }}>{t('legal.editMode')}</Button>
-                </>}
-                <Button variant="outlined" onClick={() => select({ doc, action: 'publish' })}>{t(doc.required_document_version === null ? 'legal.initialize' : 'legal.change')}</Button>
-              </Stack>
-            </Paper>
-          ))}
+      {!loading && !error && data && [true, false].map(consents => (
+        <Box component="section" key={String(consents)} sx={{ mb: 3 }}>
+          <Typography component="h2" variant="h6" fontWeight={700} sx={{ mb: 1.5 }}>
+            {t(consents ? 'legal.decisions' : 'legal.policies')}
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
+            {data.filter(card => !!card.consent === consents).map(card =>
+              <DocumentCard key={card.slug} card={card} select={action => { setConflict(false); select(action); }} />)}
+          </Box>
         </Box>
-      )}
-      <Button sx={{ mt: 2 }} variant="contained" onClick={() => setEditing(true)}>{t('editor.title')}</Button>
-      {editing && <Suspense fallback={<AsyncState error={null} loading />}>
-        <ContentEditor close={() => setEditing(false)} saved={() => { setEditing(false); saved(); }} />
+      ))}
+      {selected?.action === 'edit' && <Suspense fallback={<AsyncState error={null} loading />}>
+        <ContentEditor slug={selected.card.slug} close={() => { close(); reload(); }} saved={saved} />
       </Suspense>}
-      <LegalHistory revision={revision} />
-      {selected?.action === 'mode' && <ModeDialog doc={selected.doc} close={() => select(null)} saved={saved} reconfirm={reconfirm} />}
-      {selected?.action === 'publish' && <PublishDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
-      {selected?.action === 'review' && <ReviewDialog doc={selected.doc} close={() => select(null)} saved={saved} />}
+      {selected?.action === 'history' && <LegalHistory card={selected.card} close={close} />}
+      {selected?.action === 'mode' && <ModeDialog doc={selected.doc} close={close} saved={saved} reconfirm={reconfirm} />}
+      {selected?.action === 'publish' && <PublishDialog doc={selected.doc} versions={selected.versions} close={close} saved={saved} />}
+      {selected?.action === 'review' && <ReviewDialog doc={selected.doc} close={close} saved={saved} />}
     </>
   );
+}
+
+const draftLabels = {
+  none: 'legal.noDraft', saved: 'legal.savedDraft', review: 'legal.reviewDraft', stale: 'legal.staleDraft',
+} as const;
+
+function DocumentCard({ card, select }: { card: LegalCard; select: (action: Action) => void }) {
+  const locale = useLocale();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const doc = card.consent;
+  const title = t(documentLabels[card.slug]);
+  const published = doc?.required_document_version ? doc : undefined;
+  const link = published?.document_url ?? editionUrl(card.slug, card.content_version, locale);
+  const language = published?.document_language ?? locale;
+  function open(action: Action) {
+    setAnchor(null);
+    select(action);
+  }
+  return <Paper component="article" variant="outlined" sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+      <Typography component="h3" variant="h6" fontWeight={700}>{title}</Typography>
+      {doc && (card.active_version || card.publishable_versions.length > 0) && <>
+        <IconButton aria-label={t('legal.advanced')} aria-haspopup="menu" aria-expanded={!!anchor}
+          onClick={event => setAnchor(event.currentTarget)}><MoreVert /></IconButton>
+        <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+          {card.active_version && <MenuItem onClick={() => open({ doc, action: 'review' })}>{t('legal.editReview')}</MenuItem>}
+          {card.active_version && <MenuItem onClick={() => open({ doc, action: 'mode' })}>{t('legal.editMode')}</MenuItem>}
+          {card.publishable_versions.length > 0 && <MenuItem
+            onClick={() => open({ doc, action: 'publish', versions: card.publishable_versions })}>
+            {t(card.active_version ? 'legal.change' : 'legal.initialize')}
+          </MenuItem>}
+        </Menu>
+      </>}
+    </Stack>
+    <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+      <Chip size="small" variant="outlined" label={t(draftLabels[card.draft_status])}
+        color={card.draft_status === 'stale' ? 'warning' : card.draft_status === 'none' ? 'default' : 'primary'} />
+      {card.verified && <Chip size="small" variant="outlined" color="success" label={t('legal.verified')} />}
+      <Chip size="small" variant="outlined" label={locales.join(' · ').toUpperCase()} />
+    </Stack>
+    <Box sx={{ overflowWrap: 'anywhere' }}>
+      <Typography>{card.active_version ? t('legal.current', { version: card.active_version }) : t('legal.unpublished')}</Typography>
+      {card.active_version && !card.verified && <Typography color="text.secondary">{t('legal.historicalUnverified')}</Typography>}
+      {card.published_at && <Typography color="text.secondary">{t('legal.publishedAt')} {t('common.separator')} {formatDate(card.published_at)}</Typography>}
+      {card.document_date && <Typography color="text.secondary">{t('legal.documentDate')} {t('common.separator')} {formatDateOnly(card.document_date)}</Typography>}
+      {doc && card.active_version && <Typography color="text.secondary">
+        {t('legal.strict')} {t('common.separator')} {t(doc.require_explicit ? 'legal.enabled' : 'legal.disabled')}
+      </Typography>}
+      {doc?.review_reference && <Typography color="text.secondary">{t('legal.currentReview', { reference: doc.review_reference })}</Typography>}
+    </Box>
+    <Stack direction="row" sx={{ mt: 'auto', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+      <Link href={link} target="_blank" rel="noopener noreferrer" underline="hover" sx={{ mr: 'auto' }}>
+        {t('legal.open', { language: language.toUpperCase() })} <OpenInNewOutlined sx={{ fontSize: 16, verticalAlign: 'middle' }} />
+      </Link>
+      <Button onClick={() => open({ card, action: 'history' })}>{t('legal.history')}</Button>
+      <Button variant="outlined" onClick={() => open({ card, action: 'edit' })}>{t('legal.edit')}</Button>
+    </Stack>
+  </Paper>;
 }
 
 interface DialogProps {
@@ -232,23 +270,15 @@ function ReviewDialog({ doc, close, saved }: DialogProps) {
   );
 }
 
-function PublishDialog({ doc, close, saved }: DialogProps) {
+function PublishDialog({ doc, versions, close, saved }: DialogProps & { versions: string[] }) {
   const [version, setVersion] = useState('');
-  const [date, setDate] = useState('');
-  const [reference, setReference] = useState('');
-  const review = reference.trim();
-  const validReview = validReviewReference(review);
-  const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
-  const choices = doc.editions?.filter(e => e.version !== doc.required_document_version) ?? [];
+  const choices = doc.editions?.filter(e => versions.includes(e.version)) ?? [];
   const selected = choices.find(e => e.version === version);
-  const valid = validReview && !!selected && (!date || validDocumentDate(date));
-  const mandatory = doc.consent_type === 'terms_of_service_acceptance' || doc.consent_type === 'privacy_notice_acknowledgement';
-
   const validate = useEditionGuard(doc);
-  async function submit() {
-    if (!confirmed || !valid || saving) return;
+  async function submit(review: string, date: string) {
+    if (!selected || saving) return;
     setSaving(true);
     setFailure(null);
     try {
@@ -260,41 +290,27 @@ function PublishDialog({ doc, close, saved }: DialogProps) {
       setSaving(false);
     }
   }
-
-  return (
-    <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : close}>
-      <DialogTitle>{domainLabel(doc.consent_type)}</DialogTitle>
-      <DialogContent>
-        <Stack component="form" id="publish-version" spacing={2} sx={{ pt: 1 }}
-          onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <Typography sx={{ overflowWrap: 'anywhere' }}>{currentVersion(doc)}</Typography>
-          <Alert severity="warning">{t(mandatory ? 'legal.mandatory' : 'legal.optional')}</Alert>
-          {choices.map(edition =>
-            <Button key={edition.version} aria-pressed={version === edition.version}
-              variant={version === edition.version ? 'contained' : 'outlined'}
-              disabled={saving} sx={{ overflowWrap: 'anywhere', textTransform: 'none' }}
-              onClick={() => { setVersion(edition.version); setConfirmed(false); setFailure(null); }}>{edition.version}</Button>)}
-          {!choices.length && <Alert severity="error">{t('legal.archiveUnavailable')}</Alert>}
-          {selected?.translations.map(item =>
-            <Box key={item.language} sx={{ overflowWrap: 'anywhere' }}>
-              <Link href={item.url} target="_blank" rel="noopener noreferrer">{t('legal.translationLink', { language: item.language.toUpperCase(), url: item.url })}</Link>
-              <Typography variant="body2">{t('legal.sha256', { digest: item.sha256 })}</Typography>
-            </Box>)}
-          <TextField type="date" label={t('legal.date')} slotProps={{ inputLabel: { shrink: true } }}
-            disabled={saving} value={date} error={!!date && !validDocumentDate(date)}
-            onChange={event => { setDate(event.target.value); setConfirmed(false); }} />
-          <TextField label={t('legal.review')} required disabled={saving} value={reference}
-            helperText={t('legal.reviewHelp')} error={!!reference && !validReview}
-            onChange={event => { setReference(event.target.value); setConfirmed(false); setFailure(null); }} />
-          <FormControlLabel control={<Checkbox checked={confirmed} disabled={!valid || saving}
-            onChange={event => setConfirmed(event.target.checked)} />} label={t('legal.confirm')} />
-          {failure != null && <Alert severity="error">{errorMessage(failure)}</Alert>}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button disabled={saving} onClick={close}>{t('common.cancel')}</Button>
-        <Button type="submit" form="publish-version" variant="contained" disabled={!valid || !confirmed || saving}>{t('legal.publish')}</Button>
-      </DialogActions>
-    </Dialog>
-  );
+  return <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : close}>
+    <DialogTitle>{domainLabel(doc.consent_type)}</DialogTitle>
+    <DialogContent>
+      <Stack spacing={2} sx={{ pt: 1 }}>
+        <Typography sx={{ overflowWrap: 'anywhere' }}>{currentVersion(doc)}</Typography>
+        {choices.map(edition =>
+          <Button key={edition.version} aria-pressed={version === edition.version}
+            variant={version === edition.version ? 'contained' : 'outlined'}
+            disabled={saving} sx={{ overflowWrap: 'anywhere', textTransform: 'none' }}
+            onClick={() => { setVersion(edition.version); setFailure(null); }}>{edition.version}</Button>)}
+        {!choices.length && <Alert severity="error">{t('legal.archiveUnavailable')}</Alert>}
+        {selected?.translations.map(item =>
+          <Box key={item.language} sx={{ overflowWrap: 'anywhere' }}>
+            <Link href={item.url} target="_blank" rel="noopener noreferrer">{t('legal.translationLink', { language: item.language.toUpperCase(), url: item.url })}</Link>
+            <Typography variant="body2">{t('legal.sha256', { digest: item.sha256 })}</Typography>
+          </Box>)}
+        <PublicationConfirmation key={version} consent={doc.consent_type} ready={!!selected}
+          busy={saving} submit={submit} />
+        {failure != null && <Alert severity="error">{errorMessage(failure)}</Alert>}
+      </Stack>
+    </DialogContent>
+    <DialogActions><Button disabled={saving} onClick={close}>{t('common.cancel')}</Button></DialogActions>
+  </Dialog>;
 }

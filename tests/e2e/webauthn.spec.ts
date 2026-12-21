@@ -1,3 +1,4 @@
+import { catalog, documents } from '../legal-fixtures';
 import { expect, test } from '@playwright/test';
 import { adminMetrics, adminSession, smsSafety } from '../fixtures';
 
@@ -87,12 +88,6 @@ test('registers and reuses a discoverable passkey with a virtual authenticator',
 });
 
 test('conceals an open legal editor and keeps it only until the session is locked', async ({ page }) => {
-  const documents = [
-    'terms_of_service_acceptance', 'privacy_notice_acknowledgement', 'sensitive_data_consent', 'location_consent',
-  ].map(consent_type => ({
-    consent_type, require_explicit: true, required_document_version: 'v1', review_reference: null, document_date: null,
-    document_language: 'fr', document_url: 'https://example.org/' + consent_type,
-  }));
   let checks = 0;
   let renewals = 0;
   await page.route('**/api/admin/**', route => {
@@ -106,11 +101,12 @@ test('conceals an open legal editor and keeps it only until the session is locke
       checks++;
       return route.fulfill({ json: adminSession });
     }
-    if (route.request().url().endsWith('/legal/documents')) return route.fulfill({ json: { documents } });
+    if (route.request().url().endsWith('/legal/documents')) return route.fulfill({ json: catalog({ documents }) });
     return route.fulfill({ status: 404 });
   });
   await page.goto('/legal-documents');
-  await page.getByText('Changer la version').first().click();
+  await page.getByRole('button', { name: 'Actions avancées' }).first().click();
+  await page.getByRole('menuitem', { name: 'Publier une édition archivée' }).click();
   const field = page.getByLabel(/Référence de validation juridique/);
   await field.pressSequentially('draft-reference');
   await expect.poll(() => renewals).toBe(1);

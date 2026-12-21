@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { isLocale, type Locale } from '../i18n/catalogs';
+import { isLocale, type Locale, type MessageKey } from '../i18n/catalogs';
 import { LocalizedError } from '../i18n/core';
 import { api } from './client';
 
@@ -26,6 +26,21 @@ export const archiveSlugs = {
   sensitive_data_consent: 'sensitive-data-consent',
   location_consent: 'location-consent',
 } as const satisfies Record<typeof kinds[number], string>;
+
+export const slugs = [
+  ...Object.values(archiveSlugs),
+  'acceptable-use-policy', 'law-enforcement-policy',
+] as const;
+export type DocumentSlug = typeof slugs[number];
+
+export const documentLabels = {
+  'terms-of-use': 'editor.terms-of-use',
+  'privacy-policy': 'editor.privacy-policy',
+  'sensitive-data-consent': 'editor.sensitive-data-consent',
+  'location-consent': 'editor.location-consent',
+  'acceptable-use-policy': 'editor.acceptable-use-policy',
+  'law-enforcement-policy': 'editor.law-enforcement-policy',
+} satisfies Record<DocumentSlug, MessageKey>;
 
 function validEdition(item: ArchivedEdition, kind: string) {
   if (!item || item.consent_type !== kind || typeof item.version !== 'string'
@@ -82,14 +97,58 @@ function isDocument(item: unknown): item is LegalDocument {
   }
 }
 
-export async function getLegalDocuments(): Promise<LegalDocument[]> {
-  const { data, status } = await api.get<{ documents?: unknown }>('/admin/legal/documents');
+async function readCatalog() {
+  const { data, status } = await api.get<{ documents?: unknown; overview?: unknown }>('/admin/legal/documents');
   const docs = data?.documents;
   if (status !== 200 || !Array.isArray(docs) || docs.length !== kinds.length || !docs.every(isDocument)
     || new Set(docs.map(doc => doc.consent_type)).size !== kinds.length) {
     throw new LocalizedError('legal.invalid');
   }
-  return docs;
+  return { documents: docs, overview: data.overview };
+}
+
+export async function getLegalDocuments(): Promise<LegalDocument[]> {
+  return (await readCatalog()).documents;
+}
+
+export type LegalCard = {
+  slug: DocumentSlug;
+  active_version: string | null;
+  content_version: string;
+  published_at: string | null;
+  document_date: string | null;
+  draft_status: 'none' | 'saved' | 'review' | 'stale';
+  verified: boolean;
+  publishable_versions: string[];
+  consent?: LegalDocument;
+};
+
+const versionPattern = /^ed-[a-f0-9]{40}$/;
+export function editionUrl(slug: DocumentSlug, version: string, language: Locale) {
+  return 'https://www.histae.com/' + language + '/legal/' + slug + '/' + version + '/';
+}
+
+export async function getLegalCatalog(): Promise<LegalCard[]> {
+  const { documents, overview } = await readCatalog();
+  if (!Array.isArray(overview) || overview.length !== slugs.length) throw new LocalizedError('legal.invalid');
+  return slugs.map(slug => {
+    const row = overview.find(item => item?.slug === slug) as (LegalCard & { consent_type: unknown }) | undefined;
+    const consent = documents.find(doc => archiveSlugs[doc.consent_type] === slug);
+    if (!row || row.consent_type !== (consent?.consent_type ?? null)
+      || typeof row.content_version !== 'string' || !versionPattern.test(row.content_version)
+      || row.active_version !== (consent ? consent.required_document_version : row.content_version)
+      || typeof row.verified !== 'boolean' || (row.verified && row.active_version !== row.content_version)
+      || (row.published_at !== null && !isTimestamp(row.published_at))
+      || (row.document_date !== null && (typeof row.document_date !== 'string' || !validDocumentDate(row.document_date)))
+      || (consent && row.document_date !== consent.document_date)
+      || typeof row.draft_status !== 'string' || !['none', 'saved', 'review', 'stale'].includes(row.draft_status)
+      || !Array.isArray(row.publishable_versions)
+      || new Set(row.publishable_versions).size !== row.publishable_versions.length
+      || !row.publishable_versions.every(v => v !== row.active_version && consent?.editions?.some(e => e.version === v))) {
+      throw new LocalizedError('legal.invalid');
+    }
+    return { ...row, consent };
+  });
 }
 
 export function validReviewReference(value: string) {
@@ -167,14 +226,46 @@ function isReferenceChange(row: unknown): row is ReferenceChange {
     && isText(row.review_reference);
 }
 
-function historyReader<T>(path: string, valid: (row: unknown) => row is T) {
+export type ModeChange = Edition & {
+  id: string; previous_mode: boolean; require_explicit: boolean;
+  reason: string; changed_by: string | null; changed_at: string;
+};
+
+export type TextEdition = {
+  slug: DocumentSlug; document_version: string; published_at: string | null;
+  published_by: string | null; review_reference: string | null; document_date: string | null;
+};
+
+function isModeChange(row: unknown): row is ModeChange {
+  return isEdition(row) && isUuid(row.id) && isTimestamp(row.changed_at)
+    && (row.changed_by === null || isUuid(row.changed_by))
+    && typeof row.previous_mode === 'boolean' && row.require_explicit === !row.previous_mode
+    && typeof row.reason === 'string' && !!row.reason.trim();
+}
+
+function isTextEdition(item: unknown): item is TextEdition {
+  const row = item as Partial<TextEdition> | null;
+  return !!row?.slug && slugs.includes(row.slug) && typeof row.document_version === 'string'
+    && versionPattern.test(row.document_version) && (row.published_at === null || isTimestamp(row.published_at))
+    && (row.published_by === null || isUuid(row.published_by))
+    && (row.review_reference === null || isText(row.review_reference))
+    && (row.document_date === null || (typeof row.document_date === 'string' && validDocumentDate(row.document_date)));
+}
+
+const readers = { publications: isPublication, references: isReferenceChange, modes: isModeChange, editions: isTextEdition };
+export type HistorySection = keyof typeof readers;
+export type LegalEvent = Publication | ReferenceChange | ModeChange | TextEdition;
+
+export function historyReader(slug: DocumentSlug, section: HistorySection) {
   return async (cursor: string | undefined, signal: AbortSignal) => {
     const limit = 20;
-    const { status, data } = await api.get<{ items?: unknown; next_cursor?: unknown }>(path, {
-      params: { limit, cursor }, signal,
+    const { status, data } = await api.get<{ items?: unknown; next_cursor?: unknown }>('/admin/legal/documents/history', {
+      params: { slug, section, limit, cursor }, signal,
     });
     const items = data?.items;
     const nextCursor = data?.next_cursor;
+    const valid = (row: unknown): row is LegalEvent => readers[section](row)
+      && ('slug' in row ? row.slug : archiveSlugs[row.consent_type]) === slug;
     if (status !== 200 || !Array.isArray(items) || items.length > limit || !items.every(valid)
       || (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor || nextCursor === cursor
         || !items.length || new TextEncoder().encode(nextCursor).length > 160))) {
@@ -183,9 +274,6 @@ function historyReader<T>(path: string, valid: (row: unknown) => row is T) {
     return { items, nextCursor };
   };
 }
-
-export const getPublications = historyReader('/admin/legal/documents/publications', isPublication);
-export const getReferenceChanges = historyReader('/admin/legal/documents/review-references', isReferenceChange);
 
 export async function updateReviewReference(doc: LegalDocument, reference: string) {
   if (doc.required_document_version === null || !validReviewReference(reference) || reference === doc.review_reference) {
