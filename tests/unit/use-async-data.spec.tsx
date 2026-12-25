@@ -35,6 +35,7 @@ describe('useAsyncData', () => {
 
     await waitFor(() => expect(result.current.error).toBe('Une erreur inattendue est survenue.'));
     act(() => result.current.reload());
+    expect(result.current).toMatchObject({ loading: true, error: null });
     await waitFor(() => expect(result.current).toMatchObject({ data: 'recovered', loading: false, error: null }));
     expect(loader).toHaveBeenCalledTimes(2);
   });

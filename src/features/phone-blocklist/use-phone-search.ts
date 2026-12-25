@@ -7,10 +7,12 @@ export function usePhoneSearch(phone: string, revision: number) {
   const query = phone.trim().replace(/[ .()-]/g, '');
   const complete = phone.length <= 64 && /^\+33[1-9][0-9]{8}$/.test(query);
   const [result, setResult] = useState<SearchResult | null>(null);
-  const current = result?.query === query && result.revision === revision ? result : null;
+  // Forget the previous lookup even if the same number is typed again.
+  if (result && (!complete || result.query !== query || result.revision !== revision)) {
+    setResult(null);
+  }
 
   useEffect(() => {
-    setResult(null);
     if (!complete) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -28,8 +30,8 @@ export function usePhoneSearch(phone: string, revision: number) {
   return {
     query,
     active: phone.trim().length > 0,
-    entry: complete ? current?.entry ?? null : null,
-    error: complete ? current?.error ?? null : null,
-    loading: complete && current === null,
+    entry: result?.entry ?? null,
+    error: result?.error ?? null,
+    loading: complete && result === null,
   };
 }

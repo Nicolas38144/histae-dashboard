@@ -1,6 +1,7 @@
 import App from '../../src/App';
 import { NotifierProvider } from '../../src/components/Notifier';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { useNotification } from '../../src/components/notification-context';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, delay } from 'msw';
 import { LanguageSelector } from '../../src/components/LanguageSelector';
@@ -13,6 +14,14 @@ import Traits from '../../src/pages/Traits';
 import { renderDashboard } from '../helpers/render';
 import { server } from '../mocks/server';
 import { api } from '../../src/api/client';
+
+it('dismisses the previous language notification when the locale changes', async () => {
+  const { result } = renderHook(useNotification, { wrapper: NotifierProvider });
+  act(() => result.current.showNotification('Opération terminée'));
+  expect(screen.getByText('Opération terminée')).toBeInTheDocument();
+  act(() => setLocale('en'));
+  await waitFor(() => expect(screen.queryByText('Opération terminée')).not.toBeInTheDocument());
+});
 
 it('switches the login interface across all languages without losing enrollment input', async () => {
   const user = userEvent.setup();

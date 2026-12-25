@@ -25,6 +25,20 @@ describe('dynamic phone search', () => {
     expect(result.current.entry).toEqual(entry);
   });
 
+  it('does not reuse a completed lookup when the same number is entered again', async () => {
+    lookup.mockResolvedValueOnce(entry).mockResolvedValueOnce(null);
+    const { result, rerender } = renderHook(({ phone }) => usePhoneSearch(phone, 0), { initialProps: { phone } });
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(result.current.entry).toEqual(entry);
+
+    rerender({ phone: '' });
+    rerender({ phone });
+    expect(result.current).toMatchObject({ entry: null, loading: true });
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(result.current).toMatchObject({ entry: null, loading: false });
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels a previous request and ignores its late response', async () => {
     let resolveFirst!: (entry: PhoneEntry) => void;
     lookup.mockReturnValueOnce(new Promise<PhoneEntry>((resolve) => { resolveFirst = resolve; })).mockResolvedValue({ ...entry, id: 'latest' });

@@ -1,26 +1,27 @@
 import { useLocale } from '../i18n/useLocale';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../api/client';
 
 export function useAsyncData<T>(loader: () => Promise<T>) {
   const locale = useLocale();
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
+  const request = useMemo(() => ({ loader, revision, locale }), [loader, revision, locale]);
+  const [result, setResult] = useState<{ request: typeof request; data: T | null; error: unknown } | null>(null);
 
   const reload = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-    loader()
-      .then((value) => { if (active) setData(value); })
-      .catch((reason: unknown) => { if (active) setError(reason); })
-      .finally(() => { if (active) setLoading(false); });
+    request.loader().then(
+      data => { if (active) setResult({ request, data, error: null }); },
+      (error: unknown) => {
+        if (active) setResult(previous => ({ request, data: previous?.data ?? null, error }));
+      },
+    );
     return () => { active = false; };
-  }, [loader, revision, locale]);
+  }, [request]);
 
-  return { data, loading, error: error === null ? null : errorMessage(error), reload };
+  const loading = result?.request !== request;
+  const error = loading || result.error === null ? null : errorMessage(result.error);
+  return { data: result?.data ?? null, loading, error, reload };
 }

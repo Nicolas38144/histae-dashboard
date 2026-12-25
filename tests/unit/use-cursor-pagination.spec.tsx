@@ -64,6 +64,30 @@ describe('useCursorPagination', () => {
     expect(result.current).toMatchObject({ nextCursor: null, loadMoreError: null, error: null });
   });
 
+  it('discards the previous cursor and pending append when filters change', async () => {
+    const append = deferred<CursorPage<Item>>();
+    const fresh = deferred<CursorPage<Item>>();
+    const oldLoader = vi.fn<(cursor: string | undefined, signal: AbortSignal) => Promise<CursorPage<Item>>>()
+      .mockResolvedValueOnce({ items: [{ id: 'one', label: 'Old' }], nextCursor: 'page-2' })
+      .mockReturnValueOnce(append.promise);
+    const newLoader = () => fresh.promise;
+    const { result, rerender } = renderHook(
+      (old: boolean) => useCursorPagination(old ? oldLoader : newLoader, itemKey),
+      { initialProps: true },
+    );
+    await waitFor(() => expect(result.current.nextCursor).toBe('page-2'));
+    act(() => result.current.loadMore());
+    expect(result.current.loadingMore).toBe(true);
+
+    rerender(false);
+    expect(oldLoader.mock.calls[1][1].aborted).toBe(true);
+    expect(result.current).toMatchObject({ loading: true, loadingMore: false, items: [], nextCursor: null });
+    await act(async () => fresh.resolve({ items: [{ id: 'new', label: 'New' }], nextCursor: null }));
+    await act(async () => append.resolve({ items: [{ id: 'two', label: 'Stale' }], nextCursor: 'page-3' }));
+    expect(result.current.items.map(item => item.id)).toEqual(['new']);
+    expect(result.current.nextCursor).toBeNull();
+  });
+
   it('ignores a response from a filter that is no longer active', async () => {
     const oldPage = deferred<CursorPage<Item>>();
     const newPage = deferred<CursorPage<Item>>();

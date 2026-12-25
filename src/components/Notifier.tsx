@@ -1,13 +1,12 @@
-import { useLocale } from '../i18n/useLocale';
+import { subscribeLocale } from '../i18n/core';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Snackbar } from '@mui/material';
 import { NotificationContext, type NotificationSeverity } from './notification-context';
 
 export const NotifierProvider = ({ children }: { children: ReactNode }) => {
-  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
-  useEffect(() => { setOpen(false); }, [locale]);
+  useEffect(() => subscribeLocale(() => setOpen(false)), []);
   const [severity, setSeverity] = useState<NotificationSeverity>('info');
 
   const showNotification = useCallback((msg: string, sev: NotificationSeverity = 'info') => {

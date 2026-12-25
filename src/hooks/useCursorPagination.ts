@@ -1,5 +1,5 @@
 import { useLocale } from '../i18n/useLocale';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useListPosition } from './useListPosition';
 import { useListRestoration } from './useListRestoration';
 import { loadCursorPages, type CursorPage, type MergeCursorPage } from '../utils/cursor-pages';
@@ -16,80 +16,68 @@ export function useCursorPagination<T>(
   const locale = useLocale();
   const viewKey = memoryKey ? JSON.stringify([memoryKey, locale]) : undefined;
   const restoration = useListRestoration(viewKey);
-  const [items, setItems] = useState<T[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [loadMoreError, setLoadMoreError] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
-  const requestSequence = useRef(0);
+  const request = useMemo(() => ({ loader, getKey, mergePage, restoration, revision, locale }),
+    [loader, getKey, mergePage, restoration, revision, locale]);
+  type Result = CursorPage<T> & {
+    request: typeof request;
+    error: unknown;
+    loadingMore: boolean;
+    loadMoreError: unknown;
+  };
+  const [result, setResult] = useState<Result | null>(null);
+  const current = result?.request === request ? result : null;
   const activeController = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (cursor?: string) => {
-    const append = cursor !== undefined;
-    const requestId = ++requestSequence.current;
+  const load = useCallback((previous?: Result) => {
     activeController.current?.abort();
     const controller = new AbortController();
     activeController.current = controller;
+    const { loader, getKey, mergePage, restoration } = request;
 
-    if (append) {
-      setLoadingMore(true);
-      setLoadMoreError(null);
-    } else {
-      setLoading(true);
-      setLoadingMore(false);
-      setError(null);
-      setLoadMoreError(null);
-    }
-
-    try {
-      const page = await loadCursorPages({
-        loader, cursor, signal: controller.signal, getKey, mergePage,
-        depth: append ? 1 : restoration.readDepth(),
+    return loadCursorPages({
+      loader, cursor: previous?.nextCursor ?? undefined, signal: controller.signal, getKey, mergePage,
+      depth: previous ? 1 : restoration.readDepth(),
+    }).then(page => {
+      if (controller.signal.aborted) return;
+      restoration.rememberDepth(previous ? restoration.readDepth() + 1 : page.depth);
+      setResult({
+        request,
+        items: previous ? mergePage(previous.items, page.items, getKey) : uniqueBy(page.items, getKey),
+        nextCursor: page.nextCursor,
+        error: null, loadingMore: false, loadMoreError: null,
       });
-      if (controller.signal.aborted || requestId !== requestSequence.current) return;
-      restoration.rememberDepth(append ? restoration.readDepth() + 1 : page.depth);
-      setItems((current) => append
-        ? mergePage(current, page.items, getKey)
-        : uniqueBy(page.items, getKey));
-      setNextCursor(page.nextCursor);
-    } catch (reason) {
-      if (controller.signal.aborted || requestId !== requestSequence.current) return;
-      if (append) setLoadMoreError(reason);
-      else setError(reason);
-    } finally {
-      if (!controller.signal.aborted && requestId === requestSequence.current) {
-        if (append) setLoadingMore(false);
-        else setLoading(false);
-      }
-    }
-  }, [getKey, loader, mergePage, restoration]);
+    }).catch((reason: unknown) => {
+      if (controller.signal.aborted) return;
+      setResult(previous
+        ? { ...previous, loadingMore: false, loadMoreError: reason }
+        : { request, items: [], nextCursor: null, error: reason, loadingMore: false, loadMoreError: null });
+    });
+  }, [request]);
 
   useEffect(() => {
     void load();
-    return () => {
-      activeController.current?.abort();
-      requestSequence.current += 1;
-    };
-  }, [load, revision, locale]);
+    return () => activeController.current?.abort();
+  }, [load]);
 
-  useListPosition(viewKey, !loading && error === null);
+  useListPosition(viewKey, current?.error === null);
   const reload = useCallback(() => {
     restoration.reset();
     setRevision(value => value + 1);
   }, [restoration]);
   const loadMore = useCallback(() => {
-    if (nextCursor && !loading && !loadingMore) void load(nextCursor);
-  }, [load, loading, loadingMore, nextCursor]);
+    if (!current?.nextCursor || current.loadingMore) return;
+    setResult({ ...current, loadingMore: true, loadMoreError: null });
+    void load(current);
+  }, [load, current]);
 
   return {
-    items,
-    nextCursor,
-    loading,
-    loadingMore,
-    error: error === null ? null : errorMessage(error),
-    loadMoreError: loadMoreError === null ? null : errorMessage(loadMoreError),
+    items: current?.items ?? [],
+    nextCursor: current?.nextCursor ?? null,
+    loading: current === null,
+    loadingMore: current?.loadingMore ?? false,
+    error: !current || current.error === null ? null : errorMessage(current.error),
+    loadMoreError: !current || current.loadMoreError === null ? null : errorMessage(current.loadMoreError),
     reload,
     loadMore,
   };
