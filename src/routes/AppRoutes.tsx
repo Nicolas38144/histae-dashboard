@@ -29,6 +29,14 @@ const UserDetails = lazy(() => import('../pages/UserDetails'));
 const Monitoring = lazy(() => import('../pages/Monitoring'));
 const Users = lazy(() => import('../pages/Users'));
 
+function PageLoading() {
+  return (
+    <Box sx={{ minHeight: '50vh', display: 'grid', placeItems: 'center' }}>
+      <CircularProgress aria-label={t('common.loading')} />
+    </Box>
+  );
+}
+
 function RequireSession() {
   useLocale();
   const { phase, session, resume, checks, revision, warning, dismiss } = useAdminSession();
@@ -39,7 +47,10 @@ function RequireSession() {
       <DraftChecks.Provider value={checks}>
         <NotifierProvider key={revision}>
           {warning && <Alert severity="warning" onClose={dismiss} sx={{ position: 'fixed', top: 72, right: 16, zIndex: 'snackbar' }}>{t(warning)}</Alert>}
-          <Outlet context={session} />
+          {/* Keep the session listeners active while a lazy route loads. */}
+          <Suspense fallback={<PageLoading />}>
+            <Outlet context={session} />
+          </Suspense>
         </NotifierProvider>
       </DraftChecks.Provider>
     </div>}
@@ -57,15 +68,9 @@ function RequireSession() {
 
 export default function AppRoutes({ mode, toggleMode }: { mode: 'light' | 'dark'; toggleMode: () => void }) {
   useLocale();
-  const loading = (
-    <Box sx={{ minHeight: '50vh', display: 'grid', placeItems: 'center' }}>
-      <CircularProgress aria-label={t("common.loading")} />
-    </Box>
-  );
-
   return (
     <BrowserRouter>
-      <Suspense fallback={loading}>
+      <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<RequireSession />}>

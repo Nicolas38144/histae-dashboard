@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { vi } from 'vitest';
 import * as auth from '../../src/api/auth';
 import { ADMIN_SESSION_EXPIRED_EVENT, isAdminSessionLocked } from '../../src/auth/session';
@@ -11,6 +12,27 @@ import AppRoutes from '../../src/routes/AppRoutes';
 import { adminSession } from '../fixtures';
 
 vi.mock('../../src/pages/Overview', () => ({ default: () => <p>Sensitive account fixture</p> }));
+
+it('keeps the session active while a protected route loads', async () => {
+  const passive = vi.spyOn(auth.sessionChecks, 'passive').mockResolvedValue(adminSession);
+  let finish!: () => void;
+  const loading = new Promise<void>(resolve => { finish = resolve; });
+  vi.doMock('../../src/pages/Users', async () => {
+    await loading;
+    return { default: () => <p>Users fixture</p> };
+  });
+  try {
+    window.history.replaceState({}, '', '/users');
+    render(<StrictMode><AppRoutes mode="light" toggleMode={() => undefined} /></StrictMode>);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const initialChecks = passive.mock.calls.length;
+    await act(async () => finish());
+    expect(await screen.findByText('Users fixture')).toBeVisible();
+    expect(passive).toHaveBeenCalledTimes(initialChecks);
+  } finally {
+    vi.doUnmock('../../src/pages/Users');
+  }
+});
 
 it('redirects to login when a periodic session request returns 401', async () => {
   const passive = vi.spyOn(auth.sessionChecks, 'passive');

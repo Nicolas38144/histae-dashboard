@@ -160,6 +160,9 @@ test('shares the activity limit between tabs and closes both after revocation', 
   await page.keyboard.press('Tab');
   await expect.poll(() => renewals).toBe(1);
   await other.keyboard.press('Tab');
+  // Let the second tab finish its Web Lock check within the same minute.
+  await other.evaluate(() => navigator.locks.request('histae-admin-activity', () => undefined));
+  expect(renewals).toBe(1);
   const before = checks;
   await page.clock.fastForward(61_000);
   await expect.poll(() => checks).toBeGreaterThan(before);
