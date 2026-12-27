@@ -103,8 +103,18 @@ jobs:
         with:
           node-version: '24'
 
+      - uses: docker/setup-buildx-action@v4
+
       - name: Build production image
-        run: docker build --target production -t histae-dashboard:ci .
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: production
+          tags: histae-dashboard:ci
+          load: true
+          cache-from: type=gha,scope=histae-dashboard
+          # The pnpm install layer belongs to the intermediate build stage.
+          cache-to: type=gha,scope=histae-dashboard,mode=max,ignore-error=true
 
       - name: Validate Caddy configuration
         run: |
