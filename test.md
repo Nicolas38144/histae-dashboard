@@ -23,6 +23,18 @@ langues et la persistance des prévisions. Les fixtures utilisent des comptes et
 de [ui-text.spec.ts](tests/unit/ui-text.spec.ts) signale les libellés probablement non traduits dans les
 sources, en complément des tests d’interface.
 
+## Fusion automatique des PR Dependabot
+
+Le [workflow de fusion](.github/workflows/dependabot-auto-merge.yml) attend la réussite de **Dashboard**.
+Il accepte une PR vers `main` avec un seul commit vérifié de Dependabot si toutes les mises à jour
+sont mineures ou correctives. Une mise à jour majeure, Docker, Docker Compose ou de type indéterminé
+laisse toute la PR en attente de validation manuelle.
+
+Les tâches attendues, les contrôles et les statuts publiés doivent réussir sur le même commit.
+Adapter `workflows` et `EXPECTED` lors d’un changement de nom dans la CI. Si un contrôle externe se
+termine tardivement, relancer le workflow de fusion. GitHub doit autoriser la fusion par squash et
+l’écriture du workflow. Les revues obligatoires restent applicables. Aucune approbation automatique.
+
 ## Documents légaux
 
 ```bash
