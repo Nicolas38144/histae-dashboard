@@ -22,7 +22,7 @@ réglable par `ADMIN_RECENT_AUTH_TTL` et vaut 10 minutes par défaut. Dans ce ca
 reconnecter avec une clé d’accès avant de reprendre l’action. Les durées d’inactivité et de validité absolue du
 cookie côté API sont distinctes du verrou local.
 
-Avec l’API Rust `0ba1b42` et la migration 009, `GET /api/admin/auth/session` est passif.
+`GET /api/admin/auth/session` est passif.
 Le dashboard vérifie la session au chargement, au retour au premier plan et toutes les 60 secondes
 dans un onglet visible. En cas de panne réseau, les données restent masquées jusqu’à vérification.
 Le retour en ligne relance la lecture. **Reprendre la session** permet de réessayer manuellement.
@@ -44,7 +44,7 @@ les lectures, invalide les réponses tardives et vide les données en mémoire. 
 Pendant une suspension, le masque couvre aussi les dialogues. Seuls les écrans avec un éditeur enregistré
 peuvent rester montés. Avant la reprise, l’identité, la date d’authentification, le rôle et la ressource doivent
 correspondre. Une nouvelle lecture précède l’envoi du brouillon repris. Consulter les
-[contrôles de déploiement](docs/consolidation.md) avant mise en service.
+[contrôles de déploiement](docs/deploiement.md#contrôles-sur-la-cible) avant mise en service.
 
 Lors d’une déconnexion, les données privées disparaissent avant la réponse de `POST /api/admin/auth/logout`. En
 cas d’échec, l’écran affiche un avertissement et permet de refaire la déconnexion. Tant que l’API n’a pas

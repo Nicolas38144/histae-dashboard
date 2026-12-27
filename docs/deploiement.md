@@ -1,23 +1,29 @@
 # Déployer et exploiter le dashboard
 
-Le [Dockerfile](../Dockerfile) construit `dist/` avec Node.js 24 et le sert avec Caddy 2.11.7, dont l’image est
+Le [Dockerfile](../Dockerfile) construit `dist/` avec Node.js 26 et le sert avec Caddy 2.11.9, dont l’image est
 épinglée par digest. Le build fixe `VITE_API_URL=/api`, n’inclut pas les fichiers `.env` locaux et ne produit
 pas de source maps. Pour examiner le build hors conteneur, utiliser `pnpm run build` puis
 `pnpm exec vite preview --host 127.0.0.1`.
 
 ## Activer la publication des documents légaux
 
-Déployer la migration 012 de l'API, le reverse proxy et le site avant le dashboard.
-Suivre le guide `docs/database/legal-content-012.md` du dépôt API pour une base 011.
-L'éditeur de textes requiert les deux méthodes GET et PATCH sur `/api/admin/legal/content`.
-Aucune nouvelle variable n’est nécessaire dans le dashboard.
-La consultation administrative et la publication utilisent `/api/admin/legal/documents`.
-La correction de référence utilise `PATCH /api/admin/legal/documents/review-reference`.
-Sous `/api/admin/legal/documents`, contrôler également les lectures `publications` et `review-references`
-et la modification `PATCH explicit-mode`. Vérifier en recette le GET passif de session et le POST d’activité
-sans corps, ainsi que l’origine autorisée pour les mutations.
-Ne publier aucune édition pour tester la production. Vérifier en recette le premier enregistrement,
-les droits, le contrôle WebAuthn et le renouvellement des consentements.
+1. Déployer l’API avec les migrations jusqu’à `013_legal_dashboard.sql`. Pour une base 011, suivre
+   d’abord `docs/database/legal-content-012.md` dans le dépôt API. Conserver les versions déjà publiées.
+2. Vérifier que le site et son proxy servent les textes courants et les liens versionnés dans les quatre
+   langues. La lecture anonyme utilise `/api/public/legal` sur le domaine du site.
+3. Déployer le dashboard. Le build utilise le préfixe habituel `/api`. Aucun réglage Vite supplémentaire.
+4. Avec une session superadmin, vérifier `GET /api/admin/legal/documents`. La réponse doit contenir
+   quatre entrées dans `documents` et six dans `overview`. Une API limitée à la migration 012 ne suffit
+   pas pour cette interface.
+5. Ouvrir l’historique d’une fiche. Sous `/api/admin/legal/documents/history`, la requête GET fournit
+   `slug` et `section`. Toutes les fiches ont des éditions. Seuls les documents de consentement
+   ont aussi les sections `publications`, `references` et `modes`.
+
+En production, limiter ce contrôle à la lecture. En recette, vérifier l’enregistrement d’un brouillon
+(`GET` et `PATCH /api/admin/legal/content`), sa publication et la lecture de l’ancienne édition.
+Contrôler les écritures `PATCH` sous `/api/admin/legal/documents`, à la racine pour une édition
+archivée et sur `/review-reference` et `/explicit-mode` pour les réglages. Vérifier le refus sans
+authentification récente et les effets sur le mobile avec le [guide de publication](documents-legaux.md).
 
 ## Prérequis de la cible
 

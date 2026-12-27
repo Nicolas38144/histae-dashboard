@@ -29,70 +29,12 @@ payante encore valide continue de déterminer les droits après le retrait de l�
 
 ## Documents légaux
 
-Dans **Modération → Documents légaux**, le superadmin retrouve quatre documents qui demandent
-une réponse et deux politiques informatives. Chaque fiche donne accès au texte, à son historique
-et à son éditeur. Une date de publication inconnue reste vide. La date du document peut être différente.
-La mention « Empreinte vérifiée » concerne le contenu archivé. Un ancien identifiant comme `v1`
-reste distinct de l’édition de texte importée. Les écritures exigent une authentification récente par clé d’accès.
+Dans **Modération → Documents légaux**, le superadmin peut lire les six textes, préparer leurs
+traductions et publier une édition. Les quatre documents soumis à une décision ont aussi des réglages
+de validation. Les écritures demandent une authentification récente par clé d’accès.
 
-Le menu **⋮ Actions avancées** des quatre documents de consentement regroupe les réglages
-du document publié et, si une édition est disponible, la publication depuis les archives.
-
-### Corriger uniquement la référence juridique
-
-Sur la carte d’un document publié, choisir **⋮ → Modifier la référence**. Vérifier la
-version affichée, saisir la référence de validation et cliquer sur **Enregistrer**.
-Cette action permet aussi de compléter une référence manquante. Elle conserve le
-texte, la version, la date et les consentements existants. L’ancienne référence,
-la nouvelle, l’auteur et la date de correction sont enregistrés dans le journal privé.
-
-Le dashboard envoie la version et la référence précédentes à
-`PATCH /api/admin/legal/documents/review-reference`. Si l’une des deux valeurs
-a changé, fermer la fenêtre et actualiser la liste avant de décider à nouveau.
-
-### Publier une nouvelle édition
-
-1. Choisir **Modifier** sur la fiche concernée. L'éditeur utilise
-   `GET` et `PATCH /api/admin/legal/content`. Sélectionner la langue avec les onglets.
-2. Préparer les quatre traductions Markdown, chacune avec un titre de niveau 1 et au
-   maximum 65 536 octets. Vérifier l'aperçu et le comparer au texte publié. Un brouillon
-   enregistré est privé. Toute modification demande une nouvelle validation.
-3. Choisir **Vérifier et publier** pour enregistrer la révision à relire. Contrôler chaque traduction et saisir la référence
-   de validation juridique. La date commune est facultative.
-4. Confirmer puis choisir **Publier la version**. Le serveur calcule la version et les
-   empreintes. Vérifier le lien de la nouvelle édition et la disponibilité de l'ancienne.
-   Si le texte ou le brouillon a changé ailleurs, relire la version courante avant de poursuivre.
-
-Les quatre documents de consentement suivent leur mode d'accord. Une nouvelle édition
-en mode strict peut exiger un nouvel accord. Les deux politiques informatives ne créent
-aucune demande de consentement. Les preuves existantes sont conservées.
-
-Un **brouillon à reprendre** repose sur une version remplacée. Copier les modifications utiles,
-supprimer le brouillon puis repartir du texte courant.
-
-**⋮ → Publier une édition archivée** permet de choisir une édition encore inutilisée via `PATCH /api/admin/legal/documents`. Pour initialiser un document, choisir **⋮ → Première publication**. Publier les quatre documents pour ouvrir le catalogue public.
-Ne pas republier les textes à l'occasion de la migration 012.
-
-### Consulter les historiques
-
-Ouvrir **Historique** sur une fiche pour consulter ses éditions archivées dans les quatre langues.
-Pour les documents de consentement, les autres listes retracent les publications, les corrections de
-références et les changements du mode strict avec leur justification. La référence d’origine figure dans les publications. Les réservations sans publication sont
-exclues par le serveur. Un tiret indique une valeur inconnue. Chaque liste possède son propre bouton
-**Actualiser** et sa propre pagination de 20 éléments. Si un curseur est refusé, choisir **Recharger depuis le début**
-dans la liste concernée. Les références et les identifiants des auteurs restent internes.
-
-### Modifier le mode strict
-
-Une première publication impose la confirmation explicite de la version. Une republication conserve le mode
-existant. Sur une édition publiée, choisir **⋮ → Modifier le mode strict**. Vérifier la version et les conséquences
-sur les clients mobiles. Saisir un motif de 3 à 1 000 caractères sans caractère de contrôle. Pour désactiver
-le mode, cocher également la confirmation distincte. Modifier le motif efface cette confirmation.
-
-Le dashboard relit la ressource et transmet le mode et la version attendus. L’API journalise l’opération sans
-republier ni convertir les preuves. Seul un retour 204 confirme le changement. En cas de conflit, examiner
-le catalogue actualisé et confirmer à nouveau. Si une authentification récente est requise, utiliser la passkey
-et recommencer la décision dans la nouvelle session. Aucune soumission automatique.
+Le [guide des documents légaux](documents-legaux.md) détaille les effets de chaque action,
+la reprise d’un brouillon et la vérification des versions déjà publiées.
 
 ## Signalements et modération
 
@@ -197,8 +139,10 @@ vérifiée sur chaque requête à ces outils via le proxy. Voir le
 la période viennent de l’offre, les droits du plan désigné par `plan_code`. Une liste d’offres vide est valide.
 Une liste absente ou une offre sans plan correspondant provoque une erreur. La **Vue d’ensemble** exige quatre
 entrées distinctes dans `subscription_offers` de `GET /api/admin/metrics`, avec un compteur `users` entier par
-offre. Les codes sont `free`, `premium_monthly`, `premium_annual` et `premium_unspecified`. Les paiements sont
-gérés par l’App Store et Google Play.
+offre. Les codes sont `free`, `premium_monthly`, `premium_annual` et `premium_unspecified`. Les trois offres
+commerciales sont Free, Premium mensuel et Premium annuel. Le dernier compteur regroupe les accès
+Premium sans période enregistrée, notamment les cadeaux. Les paiements sont gérés par l’App Store et
+Google Play. Pour rapprocher les chiffres, distinguer les accès actuels des recettes sur une période.
 
 **Abonnements stores** présente les états App Store et Google Play et les rapports financiers importés, ventilés
 par fournisseur et devise. Le montant net est affiché comme inconnu si le rapport ne le renseigne pas. Pour

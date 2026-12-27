@@ -1,6 +1,10 @@
-# Consolidation du dashboard Histae
+# Historique de la consolidation du dashboard Histae
 
-Le dashboard à partir de `f1cb367` utilise désormais les contrats du dépôt `histae-api-rust` au commit `0ba1b42` avec la migration PostgreSQL `009_authorization.sql`. Les références côté API sont `docs/api/admin-permissions.md`, `src/identity/admin/{http,pg}.rs`, `src/profiles/{publication,pg}.rs` et la migration 009.
+> Ces résultats décrivent la révision indiquée ci-dessous. Les écrans juridiques et leurs contrats
+> ont évolué depuis. Pour une installation actuelle, suivre le [déploiement](deploiement.md),
+> les [tests](../test.md) et le [guide de publication](documents-legaux.md).
+
+Le dashboard à partir de `f1cb367` utilisait les contrats du dépôt `histae-api-rust` au commit `0ba1b42` avec la migration PostgreSQL `009_authorization.sql`. Les références côté API sont `docs/api/admin-permissions.md`, `src/identity/admin/{http,pg}.rs`, `src/profiles/{publication,pg}.rs` et la migration 009.
 
 ## 1. État des cinq défauts
 

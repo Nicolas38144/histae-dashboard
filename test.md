@@ -23,6 +23,17 @@ langues et la persistance des prévisions. Les fixtures utilisent des comptes et
 de [ui-text.spec.ts](tests/unit/ui-text.spec.ts) signale les libellés probablement non traduits dans les
 sources, en complément des tests d’interface.
 
+## Documents légaux
+
+```bash
+pnpm exec vitest run tests/components/legal-documents.spec.tsx tests/unit/shared-contract.spec.ts tests/unit/ui-text.spec.ts
+pnpm exec playwright test tests/e2e/webauthn.spec.ts --grep "open legal editor"
+```
+
+Le premier contrôle couvre l’interface et ses contrats simulés. Le second vérifie la confidentialité
+d’un éditeur ouvert pendant le verrouillage de session. Préparer Chromium comme indiqué ci-dessous.
+Pour vérifier le contrat réellement déployé, suivre la [recette des six fiches](docs/deploiement.md#activer-la-publication-des-documents-légaux).
+
 ## Clé d’accès dans Chromium
 
 Après une modification de la connexion ou de l’enrôlement WebAuthn, lancer le parcours Playwright dédié.
@@ -40,8 +51,9 @@ l’origine HTTPS, la vérification serveur et les clés physiques.
 
 Le second parcours vérifie aussi le masquage d’un dialogue juridique, la reprise passive de son brouillon et le
 verrouillage local après rechargement. Le troisième vérifie les interactions dans deux onglets, la limitation
-du POST d’activité, le GET périodique et la révocation. La CI ne publie ni traces ni captures. Voir les
-[contrôles obligatoires](docs/consolidation.md#protections-de-branche).
+du POST d’activité, le GET périodique et la révocation. La CI ne publie ni traces ni captures. Le [workflow du dashboard](.github/workflows/dashboard.yml)
+définit les trois tâches **Quality**, **WebAuthn** et **Production**. La dernière vérifie aussi l’image
+et la configuration Caddy.
 
 ## Vérification de l’API locale
 
