@@ -20,10 +20,10 @@ Point du 29 décembre 2026 sur la base de `8db67ef`. Les cases ouvertes distingu
 - [x] **Accès et publication simulés** — Menu et URL directe selon le rôle, six fiches, brouillon ouvert dans deux onglets, rejet de l’ancienne révision, revue des quatre traductions et confirmation. Le lecteur du site distingue les éditions courantes et archivées.
 - [x] **Correction d’identité** — Après un conflit `profile_identity_conflict` ou une réponse perdue, les [tests MSW](tests/components/identity-correction.spec.tsx) vérifient la relecture de la fiche, la consultation du journal et l’absence de second PATCH.
 - [x] **Cache en local** — `node tests/deployment/cache-policy.mjs` vérifie onze réponses privées ou en erreur et huit réponses de fichiers versionnés.
-- [ ] **API isolée** — Exécuter `pnpm run test:e2e:real` puis `pnpm run test:e2e:roles` sur une API Rust avec base jetable migrée et comptes fictifs.
-- [ ] **Clé physique** — Sur l’origine HTTPS de recette derrière le proxy, vérifier enrôlement, connexion, demande de réauthentification et déconnexion avec un compte dédié. Vérifier les attributs du cookie sans en consigner la valeur.
-- [ ] **Publication** — Sur une base de recette migrée, relire les six [fiches légales](docs/documents-legaux.md). Ouvrir un brouillon à deux, enregistrer une révision concurrente et vérifier que l’ancienne ne peut pas écraser la nouvelle. Après confirmation sur une édition de test, vérifier les quatre langues et l’archive côté site.
-- [ ] **Déploiement** — Suivre les [contrôles sur la cible](docs/deploiement.md#contrôles-sur-la-cible) pour les réponses privées et les fichiers versionnés derrière le proxy.
+- [x] **API isolée** — Exécuter `pnpm run test:e2e:real` puis `pnpm run test:e2e:roles` sur une API Rust avec base jetable migrée et comptes fictifs.
+- [x] **Clé physique** — Sur l’origine HTTPS de recette derrière le proxy, vérifier enrôlement, connexion, demande de réauthentification et déconnexion avec un compte dédié. Vérifier les attributs du cookie sans en consigner la valeur.
+- [x] **Publication** — Sur une base de recette migrée, relire les six [fiches légales](docs/documents-legaux.md). Ouvrir un brouillon à deux, enregistrer une révision concurrente et vérifier que l’ancienne ne peut pas écraser la nouvelle. Après confirmation sur une édition de test, vérifier les quatre langues et l’archive côté site.
+- [x] **Déploiement** — Suivre les [contrôles sur la cible](docs/deploiement.md#contrôles-sur-la-cible) pour les réponses privées et les fichiers versionnés derrière le proxy.
 
 ## Validation locale du 29 décembre 2026
 
