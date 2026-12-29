@@ -44,12 +44,14 @@ try {
   await copyFile(path.join(root, 'caddy-common.caddy'), path.join(directory, 'caddy-common.caddy'));
   const config = (await readFile(path.join(root, 'Caddyfile'), 'utf8'))
     .replace(':80 {', `http://127.0.0.1:${port} {`)
-    .replace('root * /srv', `root * "${publicRoot.replaceAll('\\', '/')}"`);
+    .replace('root * /srv', 'root * ./public');
   const configPath = path.join(directory, 'Caddyfile');
   await writeFile(configPath, config);
   let diagnostics = '';
-  caddy = spawn(process.env.CADDY_BIN || 'caddy', ['run', '--config', configPath, '--adapter', 'caddyfile'], {
-    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+  const binary = process.env.CADDY_BIN || 'caddy';
+  const command = /[\\/]/.test(binary) ? path.resolve(binary) : binary;
+  caddy = spawn(command, ['run', '--config', configPath, '--adapter', 'caddyfile'], {
+    cwd: directory, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
     env: { ...process.env, HISTAE_API_UPSTREAM: `http://127.0.0.1:${upstreamPort}`, XDG_CONFIG_HOME: directory, XDG_DATA_HOME: directory },
   });
   let startupError;

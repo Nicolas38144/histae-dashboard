@@ -91,7 +91,7 @@ Les trois tâches inspectent les fichiers suivis. Le contrôle par motifs est pr
 
 ### Parcours séparé avec API réelle
 
-Démarrer une API de recette et ses services avec une base jetable, des données fictives et une écoute limitée à la boucle locale. Exclure les identifiants réels, les tunnels vers une cible partagée et toute base de production. Lancer `HISTAE_REAL_API_URL=http://127.0.0.1:8080 pnpm run test:e2e:real` depuis cette machine isolée et vérifier qu’un test a été exécuté. Détruire l’environnement de recette après le test. Le scénario vérifie la disponibilité et deux refus anonymes. Les parcours authentifiés demandent encore une recette distincte.
+Démarrer une API de recette et ses services avec une base jetable, des données fictives et une écoute limitée à la boucle locale. Exclure les identifiants réels, les tunnels vers une cible partagée et toute base de production. Lancer `HISTAE_REAL_API_URL=http://127.0.0.1:8080 pnpm run test:e2e:real` pour la disponibilité et les deux refus anonymes. Suivre la [recette des rôles](../test.md#accès-authentifié-aux-fiches-légales) pour comparer les accès admin et superadmin, puis détruire l’environnement de recette.
 
 ## 6. Recette et déploiement
 
@@ -102,7 +102,14 @@ Démarrer une API de recette et ses services avec une base jetable, des données
 
 ## 7. Limites
 
-Le test de disponibilité de l’API ne vérifie pas les parcours authentifiés. Une recette avec la base migrée, des clés physiques et le proxy cible reste nécessaire. La coordination interonglets dépend des API disponibles dans le navigateur. Sans Web Locks, le contrôle d’intervalle par horodatage partagé ne garantit pas l’exclusion mutuelle de deux envois exactement simultanés. Sans stockage accessible, le navigateur ne peut pas partager les repères et l’accès après rechargement exige une nouvelle authentification. Une relecture après une mutation incertaine peut précéder la fin effective de l’écriture. Vérifier le journal avant de la répéter.
+Une recette avec la base migrée, des clés physiques et le proxy cible reste nécessaire. Une relecture après une mutation incertaine peut précéder la fin effective de l’écriture. Vérifier le journal avant de la répéter.
+
+Le 29 décembre 2026, deux onglets sans Web Locks lisant le même horodatage initial ont émis deux POST
+d’activité. La [coordination](../src/auth/session.ts) utilise désormais une transaction IndexedDB pour
+réserver la minute avant l’envoi. Le scénario Chromium vérifie un seul POST, puis un nouvel envoi
+sur interaction après le délai commun. Une réservation arrivée après une seconde est abandonnée.
+Quand le navigateur refuse le stockage local, les repères ne sont plus partagés et une nouvelle
+authentification est requise après rechargement. Voir les [limites de session](../SECURITY.md#clés-daccès-et-session).
 
 
 ## Corrections de consolidation

@@ -7,6 +7,12 @@ export default defineConfig({
     'import.meta.env.VITE_API_URL': JSON.stringify('http://localhost/api'),
   },
   test: {
+    // Prebundle the icon barrel once instead of opening thousands of files per worker.
+    deps: {
+      optimizer: {
+        client: { enabled: true, include: ['@mui/icons-material'], exclude: ['react', 'react-dom', '@mui/material'] },
+      },
+    },
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./tests/setup.ts'],

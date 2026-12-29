@@ -55,6 +55,11 @@ describe('Legal documents', () => {
     expect(dialog.getByRole('heading', { name: 'Nouveau' })).toBeVisible();
     fireEvent.click(dialog.getByRole('button', { name: 'Vérifier et publier' }));
     fireEvent.change(await dialog.findByLabelText(/Référence de validation/, {}, { timeout: 5000 }), { target: { value: 'DPO-26' } });
+    for (const [locale, text] of Object.entries(texts)) {
+      fireEvent.click(dialog.getByRole('tab', { name: locale.toUpperCase() }));
+      expect(dialog.getByLabelText('Texte Markdown')).toHaveValue(text);
+      expect(dialog.getByLabelText('Texte Markdown')).toHaveAttribute('readonly');
+    }
     const publish = dialog.getByRole('button', { name: 'Publier la version' });
     expect(publish).toBeDisabled();
     fireEvent.click(dialog.getByRole('checkbox', { name: /quatre traductions/ }));
@@ -293,8 +298,10 @@ describe('legal history and session boundary', () => {
     await userEvent.click((await screen.findAllByText('Historique'))[5]);
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findAllByRole('link')).toHaveLength(4);
-    expect(dialog.getByRole('link', { name: 'IT' })).toHaveAttribute('href',
-      'https://www.histae.com/it/legal/' + slug + '/' + version + '/');
+    for (const locale of ['fr', 'en', 'es', 'it']) {
+      expect(dialog.getByRole('link', { name: locale.toUpperCase() })).toHaveAttribute('href',
+        `https://www.histae.com/${locale}/legal/${slug}/${version}/`);
+    }
     expect(archive).toHaveBeenCalledTimes(1);
   });
 

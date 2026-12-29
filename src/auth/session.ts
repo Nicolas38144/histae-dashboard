@@ -74,19 +74,57 @@ export function recordActivity() {
   write(activityKey, String(lastActivity));
 }
 
+// Without Web Locks two renderers can read the same localStorage snapshot.
+// A readwrite transaction serializes the reservation, never the HTTP request.
+function reserveRenewal(current: () => boolean, send: () => void) {
+  const open = indexedDB.open('histae-admin-activity', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('attempts');
+  open.onsuccess = () => {
+    const db = open.result;
+    try {
+      if (!current()) return;
+      const tx = db.transaction('attempts', 'readwrite');
+      const store = tx.objectStore('attempts');
+      const request = store.get(renewalKey);
+      request.onsuccess = () => {
+        if (!current()) return;
+        const now = Date.now();
+        const last = request.result;
+        if (last?.epoch === epoch && now - last.time < renewalInterval) return;
+        store.put({ epoch, time: now }, renewalKey);
+        tx.oncomplete = () => {
+          if (!current()) return;
+          write(renewalKey, String(now));
+          send();
+        };
+      };
+    } finally { db.close(); }
+  };
+}
+
 // Claim the minute before sending, including when a network response is lost.
-// Never queue a renewal behind another tab or schedule a trailing timer.
+// Discard delayed reservations instead of scheduling a trailing renewal.
 export function onHumanActivity(send: () => void, ready: () => boolean) {
   const owner = generation;
-  const claim = () => {
-    if (owner !== generation || !ready() || document.visibilityState !== 'visible' || !syncSession()) return;
-    const now = Date.now();
+  const started = Date.now();
+  const current = () => owner === generation && ready() && document.visibilityState === 'visible'
+    && syncSession() && Date.now() - started < 1000;
+  const due = () => {
     const previous = Number(read(renewalKey));
-    if (previous > 0 && now - previous < renewalInterval) return;
-    write(renewalKey, String(now));
+    return !(previous > 0 && Date.now() - previous < renewalInterval);
+  };
+  const claim = () => {
+    if (!current() || !due()) return;
+    write(renewalKey, String(Date.now()));
     send();
   };
-  if (!navigator.locks) return claim();
+  if (!navigator.locks) {
+    if (volatile.has(epochKey)) return claim();
+    if (!current() || !due()) return;
+    try { reserveRenewal(current, send); }
+    catch { /* No shared reservation available. Keep the current deadline. */ }
+    return;
+  }
   void navigator.locks.request('histae-admin-activity', { ifAvailable: true }, lock => {
     if (lock) claim();
   }).catch(() => { /* Keep the current deadline if coordination is unavailable. */ });
@@ -134,6 +172,9 @@ export function restoreLocalDeadline() {
   const stored = read(activityKey);
   if (stored !== null && stored !== 'locked') lastActivity = Number(stored) || 0;
   else if (!locked) write(activityKey, String(lastActivity));
+  // Readable but unwritable storage cannot prove activity after a reload.
+  // A fresh ceremony in this document has its own in-memory epoch.
+  if (volatile.has(activityKey) && !volatile.has(epochKey)) notifyAdminSessionExpired();
   return syncSession(true);
 }
 

@@ -19,6 +19,7 @@
     "test:unit:watch": "vitest",
     "test:webauthn": "playwright test tests/e2e/webauthn.spec.ts",
     "test:e2e:real": "node --test tests/deployment/real-api.smoke.mjs",
+    "test:e2e:roles": "node --test tests/deployment/real-roles.smoke.mjs",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run build",
     "validate": "pnpm run check && pnpm test",
     "security:audit": "pnpm audit --prod"

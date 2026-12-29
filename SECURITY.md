@@ -29,13 +29,17 @@ Le retour en ligne relance la lecture. **Reprendre la session** permet de réess
 
 Seuls les événements de saisie, de pointage, de défilement ou de toucher reconnus par le navigateur
 comme authentiques, dans un onglet visible et déverrouillé, peuvent entraîner un
-`POST /api/admin/auth/session/activity` sans corps. Les onglets limitent ces appels à un par minute.
+`POST /api/admin/auth/session/activity` sans corps. Les onglets réservent une tentative par minute avec
+Web Locks ou, à défaut, une transaction IndexedDB. Si les repères sont partagés mais que les deux
+mécanismes sont indisponibles, le dashboard conserve l’échéance serveur sans envoyer de POST.
 Le minuteur, le focus et la reprise passive ne renouvellent rien. L’API borne `expires_at` par l’échéance
 absolue. Une activité ne renouvelle pas l’ancienneté de la preuve WebAuthn.
 
 Le verrouillage intervient après 15 minutes sans interaction ou à l’échéance annoncée par le serveur si elle
 est plus proche. Un rechargement conserve le verrou. Pour déverrouiller, utiliser WebAuthn. Les onglets
 partagent un repère local, l’heure de dernière activité et celle de la dernière tentative de renouvellement.
+Quand le stockage local est refusé, une connexion WebAuthn permet de travailler dans le document courant.
+Les repères restent en mémoire et le rechargement exige une nouvelle connexion.
 BroadcastChannel transmet en mémoire les échéances confirmées entre onglets de la même session.
 Un changement de session annule
 les lectures, invalide les réponses tardives et vide les données en mémoire. Le proxy retire les
@@ -88,7 +92,9 @@ administratif. Les champs de réponse publique et d’échange sont destinés à
 
 `localStorage` conserve le thème (`histae_theme`), la langue (`histae_locale`) et les hypothèses numériques de
 simulation avec le réglage Apple (`histae_forecast`), ainsi que trois valeurs sans pouvoir d’authentification
-(`histae.session.epoch`, `histae.session.activity` et `histae.session.renewal`). Le dashboard efface les anciennes clés de session
+(`histae.session.epoch`, `histae.session.activity` et `histae.session.renewal`). Sans Web Locks, la base
+IndexedDB `histae-admin-activity` conserve une seule réservation avec le repère de génération et l’heure
+de tentative. Une nouvelle génération ignore la réservation précédente. Le dashboard efface les anciennes clés de session
 présentes dans le stockage navigateur. Le cache de prénoms est limité à 1 000 entrées en mémoire. Un prénom
 expire après cinq minutes et l’absence de prénom après 30 secondes.
 

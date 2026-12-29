@@ -1,6 +1,6 @@
 # Feuille de route — Dashboard
 
-Point du 28 décembre 2026 sur la révision `1b5f832`. Les éléments cochés figurent dans le dépôt. Les cases ouvertes proposent des travaux ou des vérifications pour la prochaine livraison.
+Point du 29 décembre 2026 sur la base de `8db67ef`. Les cases ouvertes distinguent les vérifications qui restent à faire sur une base migrée, avec une clé physique ou sur la cible.
 
 ## Changements récents
 
@@ -10,14 +10,27 @@ Point du 28 décembre 2026 sur la révision `1b5f832`. Les éléments cochés fi
 
 ## Corrections et ajouts proposés
 
-- [ ] **Fiabiliser le renouvellement sans Web Locks.** Reproduire deux interactions simultanées dans deux onglets dépourvus de `navigator.locks`. Évaluer les doublons du POST d’activité et adapter [la coordination](src/auth/session.ts) si nécessaire. Conserver le délai commun et le renouvellement sur interaction humaine uniquement. Voir les [limites connues](docs/consolidation.md).
-- [ ] **Compléter les scénarios avec stockage indisponible.** Simuler un navigateur refusant le stockage local. Après une connexion réussie puis un rechargement, vérifier que les écrans privés restent masqués jusqu’à une nouvelle authentification.
-- [ ] **Étendre la recette authentifiée.** Le [test sur API locale](tests/deployment/real-api.smoke.mjs) couvre la disponibilité et les refus anonymes. Ajouter un scénario séparé sur base jetable qui compare les accès admin et superadmin aux fiches légales, par le menu et par URL directe.
+- [x] **Renouvellement sans Web Locks.** Deux frappes simultanées dans deux onglets lisant le même horodatage déclenchaient deux POST. La [réservation IndexedDB](src/auth/session.ts) limite les tentatives à une par minute sur interaction humaine. Voir les [limites](docs/consolidation.md#7-limites).
+- [x] **Stockage indisponible.** Les [scénarios Chromium](tests/e2e/webauthn.spec.ts) couvrent le refus de lecture et le refus d’écriture. Après rechargement, une nouvelle authentification est exigée avant toute lecture privée.
+- [x] **Recette authentifiée.** La [commande séparée](test.md#accès-authentifié-aux-fiches-légales) compare les accès admin et superadmin par le menu, par URL directe et par appel du catalogue. Le [scénario anonyme](tests/deployment/real-api.smoke.mjs) reste indépendant.
 
 ## Tests à effectuer
 
-- [ ] **Sessions** — Lancer `pnpm run validate` puis `pnpm run test:webauthn`. Ralentir le chargement d’une page protégée et vérifier le maintien du suivi d’activité. Révoquer la session dans un onglet et contrôler le masquage dans les deux, y compris si un ancien contrôle aboutit tardivement.
+- [x] **Sessions en local** — Une frappe renouvelle la session pendant le chargement ralenti du module protégé. Une révocation ferme les deux onglets malgré une lecture antérieure retardée.
+- [x] **Accès et publication simulés** — Menu et URL directe selon le rôle, six fiches, brouillon ouvert dans deux onglets, rejet de l’ancienne révision, revue des quatre traductions et confirmation. Le lecteur du site distingue les éditions courantes et archivées.
+- [x] **Correction d’identité** — Après un conflit `profile_identity_conflict` ou une réponse perdue, les [tests MSW](tests/components/identity-correction.spec.tsx) vérifient la relecture de la fiche, la consultation du journal et l’absence de second PATCH.
+- [x] **Cache en local** — `node tests/deployment/cache-policy.mjs` vérifie onze réponses privées ou en erreur et huit réponses de fichiers versionnés.
+- [ ] **API isolée** — Exécuter `pnpm run test:e2e:real` puis `pnpm run test:e2e:roles` sur une API Rust avec base jetable migrée et comptes fictifs.
 - [ ] **Clé physique** — Sur l’origine HTTPS de recette derrière le proxy, vérifier enrôlement, connexion, demande de réauthentification et déconnexion avec un compte dédié. Vérifier les attributs du cookie sans en consigner la valeur.
 - [ ] **Publication** — Sur une base de recette migrée, relire les six [fiches légales](docs/documents-legaux.md). Ouvrir un brouillon à deux, enregistrer une révision concurrente et vérifier que l’ancienne ne peut pas écraser la nouvelle. Après confirmation sur une édition de test, vérifier les quatre langues et l’archive côté site.
-- [ ] **Correction d’identité** — Simuler une modification concurrente et une réponse perdue. Vérifier le traitement de `profile_identity_conflict`, puis relire l’état et l’audit. Aucune seconde écriture ne doit partir automatiquement.
-- [ ] **Déploiement** — Avec Caddy disponible, lancer `node tests/deployment/cache-policy.mjs`, puis suivre les [contrôles sur la cible](docs/deploiement.md) pour les réponses privées et les fichiers versionnés.
+- [ ] **Déploiement** — Suivre les [contrôles sur la cible](docs/deploiement.md#contrôles-sur-la-cible) pour les réponses privées et les fichiers versionnés derrière le proxy.
+
+## Validation locale du 29 décembre 2026
+
+Windows, Node.js 24.24.0, pnpm 12.11.2, Chromium 161 avec authentificateur virtuel et Caddy 2.11.9.
+
+- `pnpm run validate` a réussi pour TypeScript, ESLint, le build et les 257 tests Vitest dans 46 fichiers. Vite signale un fichier principal de 887 ko après minification.
+- `pnpm run test:webauthn` a réussi pour les dix scénarios Chromium avec API simulée.
+- Les 19 contrôles Caddy passent. Les exemples JSON de profil du dashboard, de l’API et de l’application sont identiques.
+- L’export local de `histae-site` a été lu dans Chromium avec une API publique simulée. Les 48 lectures correspondent à six fiches, quatre langues et deux éditions.
+- Le script authentifié a été exercé avec un serveur HTTP fictif sur la boucle locale. Faute d’API isolée configurée, les commandes sur API réelle sont signalées comme ignorées. Aucune requête vers la production.

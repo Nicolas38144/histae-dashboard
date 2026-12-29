@@ -52,23 +52,61 @@ describe('profile identity corrections', () => {
     expect(updated).not.toHaveBeenCalled();
   });
 
-  it('reloads a stale identity without retrying the correction', async () => {
+  it.each(['conflict', 'lost response'])('rereads the profile and checks the audit without replay after %s', async outcome => {
     const user = userEvent.setup();
-    const reload = vi.fn();
-    const conflict = vi.fn(() => HttpResponse.json(
-      { error: { code: 'profile_identity_conflict' } }, { status: 409 },
-    ));
-    server.use(http.patch(path, conflict));
-    renderDashboard(<IdentityCorrectionButton user={adminUser} role="admin" onUpdated={reload} />);
-    await user.click(screen.getByRole('button', { name: 'Corriger le profil' }));
+    const api = 'http://localhost/api';
+    const conflict = outcome === 'conflict';
+    const firstname = conflict ? 'Camille concurrente' : 'Camille corrigée';
+    const reason = conflict ? 'Autre rectification' : 'Demande vérifiée';
+    const events: string[] = [];
+    let profile = adminUser;
+    server.use(
+      http.get(`${api}/admin/auth/session`, () => HttpResponse.json(adminSession)),
+      http.get(`${api}/admin/users/${fixtureIds.user}`, () => {
+        events.push('read');
+        return HttpResponse.json(profile);
+      }),
+      http.get(`${api}/matches/${fixtureIds.user}`, () => HttpResponse.json({ matches: [], next_cursor: null })),
+      http.patch(path, async ({ request }) => {
+        events.push('write');
+        expect(await request.json()).toMatchObject({
+          expected_identity_revision: adminUser.identity_revision, firstname: 'Camille corrigée', reason: 'Demande vérifiée',
+        });
+        profile = { ...adminUser, firstname, identity_revision: 'cce4a99e-9b1d-48e2-a7f9-41b8e62915af' };
+        return conflict ? HttpResponse.json({ error: { code: 'profile_identity_conflict' } }, { status: 409 })
+          : HttpResponse.error();
+      }),
+      http.get(`${api}/admin/users`, () => HttpResponse.json({ users: [], next_cursor: null })),
+      http.get(`${api}/admin/user-names`, () => HttpResponse.json({ users: [] })),
+      http.get(`${api}/admin/data-access-logs`, ({ request }) => {
+        expect(new URL(request.url).searchParams.get('user_id')).toBe(fixtureIds.user);
+        events.push('audit');
+        return HttpResponse.json({ logs: [{
+          id: fixtureIds.event, accessed_user_id: fixtureIds.user, accessor_id: conflict ? fixtureIds.secondUser : fixtureIds.admin,
+          accessor_role: 'superadmin', action: 'admin_correct_profile_identity', reason, accessed_at: adminSession.authenticated_at,
+        }], next_cursor: null });
+      }),
+    );
+    window.history.replaceState({}, '', `/users/${fixtureIds.user}`);
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Corriger le profil' }, { timeout: 5000 }));
     const dialog = within(screen.getByRole('dialog'));
+    await user.clear(dialog.getByLabelText(/Prénom/));
+    await user.paste('Camille corrigée');
     await user.click(dialog.getByLabelText(/Motif de la correction/));
     await user.paste('Demande vérifiée');
     await user.click(dialog.getByRole('button', { name: 'Enregistrer la correction' }));
-    expect(await screen.findByText(/Ce contenu a changé/)).toBeVisible();
+    expect(await screen.findByText(conflict ? /Ce contenu a changé/ : /Résultat non confirmé/)).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(conflict).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(firstname));
+    await user.click(screen.getByRole('button', { name: 'Ouvrir le menu' }));
+    await user.click(await screen.findByRole('link', { name: 'Journal d’accès' }));
+    await user.click(await screen.findByRole('textbox', { name: 'UUID de l’utilisateur concerné' }));
+    await user.paste(fixtureIds.user);
+    await user.click(screen.getByRole('button', { name: 'Rechercher' }));
+    const row = (await screen.findByText('Identité du profil rectifiée')).closest('tr');
+    expect(row).toHaveTextContent(reason);
+    expect(events).toEqual(['read', 'write', 'read', 'audit']);
   });
 
   it('hides corrections of privileged accounts from an ordinary admin', () => {

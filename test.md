@@ -49,9 +49,13 @@ découvrable, la réutilise pour se connecter et vérifie que le stockage naviga
 et captures sont conservées en cas d’échec. La validation sur la cible couvre séparément le cookie réel,
 l’origine HTTPS, la vérification serveur et les clés physiques.
 
-Le second parcours vérifie aussi le masquage d’un dialogue juridique, la reprise passive de son brouillon et le
-verrouillage local après rechargement. Le troisième vérifie les interactions dans deux onglets, la limitation
-du POST d’activité, le GET périodique et la révocation. La CI ne publie ni traces ni captures. Le [workflow du dashboard](.github/workflows/dashboard.yml)
+Les scénarios vérifient aussi les accès aux six fiches selon le rôle, la reprise d’un dialogue masqué
+et le refus d’écraser un brouillon modifié dans un autre onglet. Ils couvrent le chargement ralenti
+d’une page protégée, le GET périodique, la révocation pendant une lecture et le rechargement avec
+stockage refusé ou en lecture seule. Sans Web Locks, les deux onglets lisent le même horodatage
+initial et reçoivent simultanément une frappe. Un seul POST doit partir dans la minute.
+
+La CI ne publie ni traces ni captures. Le [workflow du dashboard](.github/workflows/dashboard.yml)
 définit les trois tâches **Quality**, **WebAuthn** et **Production**. La dernière vérifie aussi l’image
 et la configuration Caddy.
 
@@ -67,6 +71,26 @@ HISTAE_REAL_API_URL=http://127.0.0.1:8080 pnpm run test:e2e:real
 Sous PowerShell, définir `$env:HISTAE_REAL_API_URL = 'http://127.0.0.1:8080'` avant `pnpm run test:e2e:real`. Le
 script Node.js n’accepte que les hôtes de boucle locale. Il lit `/health/ready`, attend 401 pour la session
 anonyme et vérifie qu’une fiche d’UUID fictif est également refusée. Sans variable, le scénario est ignoré.
+
+### Accès authentifié aux fiches légales
+
+Utiliser Node.js 24 et Chromium installé par Playwright. Préparer une base locale jetable migrée avec
+les six fiches et deux comptes fictifs actifs, un `admin` et un `superadmin`. Configurer l’API avec
+`ADMIN_WEBAUTHN_ORIGIN=http://localhost:4173` et `ADMIN_WEBAUTHN_RP_ID=localhost`. Libérer le port 4173.
+
+1. Vérifier la cible avec `pnpm run test:e2e:real` et conserver `HISTAE_REAL_API_URL` dans le terminal.
+2. Générer un jeton temporaire distinct par compte avec `admin-bootstrap` sur l’API jetable.
+   Injecter les jetons dans `HISTAE_ADMIN_BOOTSTRAP` et `HISTAE_SUPERADMIN_BOOTSTRAP` pour le processus
+   de test uniquement. Éviter les fichiers, les arguments de commande, les variables `VITE_*` et les journaux.
+3. Après avoir vérifié l’isolation de la base, définir `HISTAE_DISPOSABLE_DB=1` et lancer
+   `pnpm run test:e2e:roles`. Ce marqueur confirme le choix de l’opérateur. Le script ne peut pas
+   déterminer quelle base se trouve derrière l’API. Vérifier que les deux rôles ont été exécutés.
+4. Supprimer les variables temporaires et détruire la base de test, y compris les clés virtuelles enrôlées.
+
+Le [scénario](tests/deployment/real-roles.smoke.mjs) ouvre un contexte Chromium distinct par rôle, sans
+traces ni captures. Il contrôle les attributs du cookie HTTP local, le rôle de la session, le menu, l’URL
+directe et la réponse du catalogue (403 ou 200). Le superadmin ouvre l’éditeur au clavier. Chaque
+parcours se termine par une déconnexion. Aucune écriture juridique n’est effectuée.
 
 ## Politique de cache Caddy
 
