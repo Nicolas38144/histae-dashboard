@@ -10,9 +10,10 @@ function show(role: AdminSession['role']) {
 }
 
 describe('Monitoring', () => {
-  it('opens the three tools on the same origin for the superadmin', () => {
+  it('opens only the two tools on the same origin for the superadmin', () => {
     show('superadmin');
-    for (const tool of ['Grafana', 'Prometheus', 'Alertmanager']) {
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    for (const tool of ['Grafana', 'Prometheus']) {
       const link = screen.getByRole('link', { name: `Ouvrir ${tool}` });
       expect(link).toHaveAttribute('href', `/monitoring/${tool.toLowerCase()}/`);
       expect(link).toHaveAttribute('target', '_blank');

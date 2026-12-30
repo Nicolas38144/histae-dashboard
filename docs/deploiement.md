@@ -100,7 +100,7 @@ conserve au plus cinq fichiers de 10 Mo par conteneur. [caddy-common.caddy](../c
 
 ## Supervision
 
-L’écran **Supervision** ouvre `/monitoring/grafana/`, `/monitoring/prometheus/` et `/monitoring/alertmanager/`
+L’écran **Supervision** ouvre `/monitoring/grafana/` et `/monitoring/prometheus/`
 sur l’origine du dashboard. Ces chemins relèvent du proxy edge et demandent des services de supervision
 joignables depuis ce proxy. Vite seul ne les sert pas.
 

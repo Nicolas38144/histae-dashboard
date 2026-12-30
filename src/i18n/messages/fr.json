@@ -285,8 +285,6 @@
   "monitoring.availabilityLatencyAndProcessingDashboards": "Tableaux de bord de disponibilité, latence et traitements.",
   "common.prometheus": "Prometheus",
   "monitoring.metricsPromqlQueriesAndScrapeStatus": "Métriques, requêtes PromQL et état des collectes.",
-  "common.alertmanager": "Alertmanager",
-  "monitoring.activeAlertsGroupingAndSilences": "Alertes actives, regroupement et silences.",
   "monitoring.monitoringIsRestrictedToTheSuperadministrator": "La supervision est réservée au superadministrateur.",
   "monitoring.developmentStackMonitoringTools": "Outils de supervision de la pile de développement.",
   "outboxDeadLetters.theReasonMustContainBetween3And500Characters": "Le motif doit contenir entre 3 et 500 caractères.",

@@ -4,6 +4,8 @@ Point du 29 décembre 2026 sur la base de `8db67ef`. Les cases ouvertes distingu
 
 ## Changements récents
 
+- [x] **30 décembre 2026** — La page Supervision donne accès uniquement à Grafana et Prometheus pour le superadmin. Les quatre catalogues et le test des liens suivent cette liste. Validation locale sur une copie de travail avec Node.js 22.22.1 et pnpm 12.11.2. TypeScript, ESLint, build et 257 tests Vitest réussis.
+
 - [x] **27 décembre · `e4d469c`, `f7b8eea`** — Mise en cache des couches Docker en CI et réorganisation des guides de publication, de permissions et de déploiement.
 - [x] **26 décembre · `9936e9e`, `6ac1ed1`** — Maintien du suivi d’activité pendant le chargement différé des routes, stabilisation des tests WebAuthn à deux onglets et corrections ESLint et React Hooks.
 - [x] **20–21 décembre · `db03895`, `0ff29cc`, `c4bddcc`** — Édition et publication versionnée des quatre traductions par le superadmin. Gestion des conflits de révision lors des corrections d’identité.

@@ -9,7 +9,6 @@ import { PageHeader } from '../components/PageHeader';
 const tools = () => ([
   { name: t("common.grafana"), path: 'grafana', description: t("monitoring.availabilityLatencyAndProcessingDashboards") },
   { name: t("common.prometheus"), path: 'prometheus', description: t("monitoring.metricsPromqlQueriesAndScrapeStatus") },
-  { name: t("common.alertmanager"), path: 'alertmanager', description: t("monitoring.activeAlertsGroupingAndSilences") },
 ] as const);
 
 export default function Monitoring() {
@@ -21,7 +20,7 @@ export default function Monitoring() {
   return (
     <>
       <PageHeader title={t("common.monitoring")} description={t("monitoring.developmentStackMonitoringTools")} />
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: 2 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, 1fr)' }, gap: 2 }}>
         {tools().map((tool) => (
           <Paper key={tool.path} variant="outlined" sx={{ p: 3 }}>
             <Typography variant="h6" fontWeight={700}>{tool.name}</Typography>

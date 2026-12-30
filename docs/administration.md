@@ -129,7 +129,7 @@ depuis la liste des administrateurs. L’export CSV est borné à 5 000 entrées
 session annule un export en cours. Les champs du CSV sont protégés contre l’interprétation comme formules.
 L’écran ne propose pas de filtre de période.
 
-**Supervision** ouvre Grafana, Prometheus et Alertmanager dans un nouvel onglet. La session du superadmin est
+**Supervision** ouvre Grafana et Prometheus dans un nouvel onglet. La session du superadmin est
 vérifiée sur chaque requête à ces outils via le proxy. Voir le
 [routage de supervision](deploiement.md#supervision) pour la mise en service.
 
