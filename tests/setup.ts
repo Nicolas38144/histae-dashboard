@@ -5,7 +5,7 @@ import { setLocale } from '../src/i18n/core';
 import { server } from './mocks/server';
 import { unlockAdminSession } from '../src/auth/session';
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 
 afterEach(() => {
   cleanup();
@@ -39,4 +39,7 @@ class TestResizeObserver {
   disconnect() {}
 }
 
-Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: TestResizeObserver });
+Object.defineProperty(globalThis, 'ResizeObserver', {
+  configurable: true,
+  value: TestResizeObserver,
+});
