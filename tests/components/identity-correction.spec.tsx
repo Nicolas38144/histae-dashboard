@@ -99,7 +99,7 @@ describe('profile identity corrections', () => {
     expect(await screen.findByText(conflict ? /Ce contenu a changé/ : /Résultat non confirmé/)).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(firstname));
-    await user.click(screen.getByRole('button', { name: 'Ouvrir le menu' }));
+    await user.click(await screen.findByRole('button', { name: 'Ouvrir le menu' }));
     await user.click(await screen.findByRole('link', { name: 'Journal d’accès' }));
     await user.click(await screen.findByRole('textbox', { name: 'UUID de l’utilisateur concerné' }));
     await user.paste(fixtureIds.user);
