@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LogoutOutlined } from '@mui/icons-material';
 import {
   Box, Divider, Drawer, List, ListItemButton, ListItemIcon, ListItemText,
-  Toolbar, Typography, TextField, useMediaQuery,
+  Toolbar, Typography, TextField,
 } from '@mui/material';
 import { Link, useLocation } from 'react-router-dom';
 import type { AdminSession } from '../api/types';
@@ -14,16 +14,16 @@ import { navigationGroups, navigationWidth as width } from '../navigation/naviga
 
 type Props = {
   role: AdminSession['role'];
+  desktop: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
 };
 
-export function AppNavigation({ role, open, onOpen, onClose }: Props) {
+export function AppNavigation({ role, desktop, open, onOpen, onClose }: Props) {
   useLocale();
   const location = useLocation();
   const signOut = useSignOut();
-  const desktop = useMediaQuery('(min-width:900px)');
   const [search, setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const groups = navigationGroups(role, search);
